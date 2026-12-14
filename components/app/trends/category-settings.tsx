@@ -24,6 +24,7 @@ import {
   workoutPlan,
   type WorkoutKind,
 } from "@/lib/app/prefs"
+import { getProgram, HYBRID } from "@/lib/app/program"
 import { savePrefs } from "@/lib/app/save-prefs"
 import type { TrendCategory, TrendData } from "@/lib/app/trend-data"
 import { scheduleLabel, WEEKDAY_SHORT } from "@/lib/habits"
@@ -163,6 +164,7 @@ function NutritionSettings({ data, userId, done }: FormProps) {
     carbs: str(data.goals.carbs),
     fat: str(data.goals.fat),
     fiber: str(data.goals.fiber),
+    sugar: str(data.goals.sugar),
   })
   const [level, setLevel] = React.useState(data.estimateLevel)
   const { busy, error, setError, run } = useSubmit(done)
@@ -187,6 +189,7 @@ function NutritionSettings({ data, userId, done }: FormProps) {
                 carb_goal: Math.round(n.carbs!),
                 fat_goal: Math.round(n.fat!),
                 fiber_goal: Math.round(n.fiber!),
+                sugar_goal: Math.round(n.sugar!),
                 estimate_level: level,
               },
               { onConflict: "user_id" }
@@ -202,6 +205,7 @@ function NutritionSettings({ data, userId, done }: FormProps) {
         <Field label="Carbs" hint="g"><NumberInput value={goals.carbs} onChange={set("carbs")} inputMode="numeric" /></Field>
         <Field label="Fat" hint="g"><NumberInput value={goals.fat} onChange={set("fat")} inputMode="numeric" /></Field>
         <Field label="Fiber" hint="g"><NumberInput value={goals.fiber} onChange={set("fiber")} inputMode="numeric" /></Field>
+        <Field label="Sugar" hint="g, max"><NumberInput value={goals.sugar} onChange={set("sugar")} inputMode="numeric" /></Field>
       </div>
       <FieldGroup label="Photo calorie estimates">
         <Segmented<string>
@@ -222,8 +226,68 @@ function NutritionSettings({ data, userId, done }: FormProps) {
 
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
 
-/** Pick what each weekday is for. Nothing picked = rest day. */
-function WorkoutSettings({ data, userId, done }: FormProps) {
+/**
+ * On the Hybrid Training program there are no fixed weekdays: it's a slot
+ * rotation, so this shows the rotation instead of the weekly plan. Turning
+ * the program off brings the weekly plan back.
+ */
+function WorkoutSettings(props: FormProps) {
+  const [onProgram, setOnProgram] = React.useState(getProgram(props.data.prefs.trainingProgram) !== null)
+  return (
+    <div className="flex flex-col gap-4">
+      <label className="flex min-h-11 cursor-pointer items-center gap-3">
+        <span className="flex flex-1 flex-col">
+          <span className="text-[15px] font-medium">{HYBRID.name} program</span>
+          <span className="text-xs text-neutral-500 dark:text-neutral-400">
+            {onProgram ? `${HYBRID.slots.length}-slot rotation, no set weekdays` : "Off: plan by weekday instead"}
+          </span>
+        </span>
+        <Switch checked={onProgram} onCheckedChange={setOnProgram} className="data-checked:bg-[#318E63]" />
+      </label>
+      {onProgram ? <ProgramSettings {...props} /> : <WeeklyPlanSettings {...props} />}
+    </div>
+  )
+}
+
+/** The program's rotation, in order. Saving turns the program on. */
+function ProgramSettings({ data, userId, done }: FormProps) {
+  const { busy, error, run } = useSubmit(done)
+  return (
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(e) => {
+        e.preventDefault()
+        run(() => savePrefs(userId, { trainingProgram: HYBRID.id }))
+      }}
+    >
+      {!data.prefsReady && <NotReady />}
+      <ol className="flex flex-col rounded-2xl bg-neutral-100 dark:bg-white/[0.04]">
+        {HYBRID.slots.map((slot) => (
+          <li
+            key={slot.n}
+            className="flex items-center gap-3 border-t border-black/[0.06] px-4 py-3 first:border-t-0 dark:border-white/[0.06]"
+          >
+            <span className="w-4 text-sm tabular-nums text-neutral-500 dark:text-neutral-400">{slot.n}</span>
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="text-[15px]">{slot.name}</span>
+              <span className="truncate text-xs text-neutral-500 dark:text-neutral-400">{slot.focus}</span>
+            </span>
+            <span className="text-xs tabular-nums text-neutral-500 dark:text-neutral-400">{slot.minutes}</span>
+          </li>
+        ))}
+      </ol>
+      <p className="text-sm text-neutral-500 dark:text-neutral-400">
+        Do the next slot whenever you train; a missed day doesn&apos;t skip one.
+        {HYBRID.deloadEvery ? ` Every ${HYBRID.deloadEvery}th rotation is a deload: half the sets, same weights.` : ""}
+      </p>
+      <ErrorText>{error}</ErrorText>
+      <SaveButton busy={busy} />
+    </form>
+  )
+}
+
+/** Pick what each weekday is for. Nothing picked = rest day. Saving turns the program off. */
+function WeeklyPlanSettings({ data, userId, done }: FormProps) {
   const [plan, setPlan] = React.useState<WorkoutKind[][]>(
     () => workoutPlan(data.prefs) ?? Array.from({ length: 7 }, () => [])
   )
@@ -248,7 +312,9 @@ function WorkoutSettings({ data, userId, done }: FormProps) {
       onSubmit={(e) => {
         e.preventDefault()
         // An all-rest plan clears it (and the old days-per-week goal too).
-        run(() => savePrefs(userId, { workoutPlan: trainingDays ? plan : null, workoutDaysPerWeek: null }))
+        run(() =>
+          savePrefs(userId, { workoutPlan: trainingDays ? plan : null, workoutDaysPerWeek: null, trainingProgram: null })
+        )
       }}
     >
       {!data.prefsReady && <NotReady />}

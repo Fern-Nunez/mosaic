@@ -216,7 +216,7 @@ export default function Navbar() {
         >
             <nav className="navMenuLinks">
                 <Link href="/" onClick={() => setOpen(false)}>Home</Link>
-                <Link href="/dashboard" onClick={() => setOpen(false)}>Dashboard</Link>
+                <Link href="/app" onClick={() => setOpen(false)}>Dashboard</Link>
                 <Link href="/login" onClick={() => setOpen(false)}>Sign Up</Link>
             </nav>
         </div>

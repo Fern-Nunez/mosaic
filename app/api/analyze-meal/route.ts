@@ -23,6 +23,7 @@ const RESPONSE_SCHEMA = {
         carbs: { type: "number", description: "grams" },
         fat: { type: "number", description: "grams" },
         fiber: { type: "number", description: "grams of dietary fiber" },
+        sugar: { type: "number", description: "grams of total sugar" },
         portion_size: {
           type: "string",
           description: "Estimated portion, e.g. '1 plate, ~350g'",
@@ -39,6 +40,7 @@ const RESPONSE_SCHEMA = {
         "carbs",
         "fat",
         "fiber",
+        "sugar",
         "portion_size",
         "notes",
       ],
@@ -105,13 +107,13 @@ export async function POST(request: Request) {
   const ESTIMATE_GUIDANCE: Record<string, string> = {
     low:
       "Whenever a range of values is plausible, choose the LOW end of the range" +
-      " for calories, protein, carbs, fat, and fiber — never the midpoint or high end.",
+      " for calories, protein, carbs, fat, fiber, and sugar — never the midpoint or high end.",
     middle:
       "Whenever a range of values is plausible, choose the MIDDLE of the range" +
-      " for calories, protein, carbs, fat, and fiber — a balanced best guess.",
+      " for calories, protein, carbs, fat, fiber, and sugar — a balanced best guess.",
     high:
       "Whenever a range of values is plausible, choose the HIGH end of the range" +
-      " for calories, protein, carbs, fat, and fiber — never the midpoint or low end.",
+      " for calories, protein, carbs, fat, fiber, and sugar — never the midpoint or low end.",
   }
 
   const prompt = [

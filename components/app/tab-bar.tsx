@@ -20,6 +20,9 @@ import { cn } from "@/lib/utils"
 // Colors straight from the Figma frames.
 const GREEN = "#318E63"
 const IDLE = "#AAAAAA"
+// The bottom bar. Set inline rather than as a class so the color shows
+// even if the phone is still holding an older copy of the stylesheet.
+const BAR = "#18181a"
 // Sits a bit above the bottom edge (and above the iPhone home bar).
 const BAR_BOTTOM = "max(24px, calc(env(safe-area-inset-bottom) + 8px))"
 
@@ -174,29 +177,30 @@ export function TabBar({ userId }: { userId: string }) {
         className="fixed inset-x-3 z-30 mx-auto flex h-[60px] max-w-[420px] [filter:drop-shadow(0_-0.5px_0_rgb(0_0_0/0.08))_drop-shadow(0_6px_18px_rgb(0_0_0/0.14))] in-data-[keyboard=open]:hidden dark:[filter:drop-shadow(0_-1px_0_rgb(255_255_255/0.14))_drop-shadow(0_8px_24px_rgb(0_0_0/0.8))]"
         style={{ bottom: BAR_BOTTOM }}
       >
-        {/* Two white halves joined by a notch the round button sits in. */}
-        <div className="flex flex-1 items-stretch rounded-l-[20px] bg-white dark:bg-[#242424]">
+        {/* Two halves joined by a notch the round button sits in. */}
+        <div className="flex flex-1 items-stretch rounded-l-[20px]" style={{ backgroundColor: BAR }}>
           {TABS.slice(0, 2).map(tabLink)}
         </div>
         <svg
           aria-hidden
           viewBox="0 0 120 60"
-          // Overlaps each white half by 1px so Safari can't leave a hairline
+          // Overlaps each half by 1px so Safari can't leave a hairline
           // gap at the seams when the bar width isn't a whole pixel.
           className="relative -mx-px block h-[60px] w-[122px] shrink-0"
           preserveAspectRatio="none"
         >
           <path
             d="M0 0 C22 0 26 32 60 32 C94 32 98 0 120 0 V60 H0 Z"
-            className="fill-white dark:fill-[#242424]"
+            fill={BAR}
           />
         </svg>
-        <div className="flex flex-1 items-stretch rounded-r-[20px] bg-white dark:bg-[#242424]">
+        <div className="flex flex-1 items-stretch rounded-r-[20px]" style={{ backgroundColor: BAR }}>
           {TABS.slice(2).map(tabLink)}
         </div>
       </nav>
 
-      {/* Dim layer behind the quick-log menu (Figma: #000 at 40%). */}
+      {/* Dim, blurred layer behind the quick-log menu, so the page (tab bar
+          included) goes soft and the menu is the only sharp thing. */}
       <div
         aria-hidden
         onClick={() => setMenuOpen(false)}
@@ -204,6 +208,9 @@ export function TabBar({ userId }: { userId: string }) {
           "fixed inset-0 z-40 bg-black/40 transition-opacity duration-200",
           menuOpen ? "opacity-100" : "pointer-events-none opacity-0"
         )}
+        // Plain values (with the -webkit- copy for iPhone Safari) instead of
+        // Tailwind's blur class, which builds the filter out of variables.
+        style={{ backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)" }}
       />
 
       {/* Above the dim layer: the quick-log grid and the round button, on
@@ -220,14 +227,13 @@ export function TabBar({ userId }: { userId: string }) {
           aria-hidden={!menuOpen}
           inert={!menuOpen}
           className={cn(
-            // Raised a little above the bar; the round button still overlaps its
-            // bottom edge so the two read as one shape.
-            "absolute inset-x-0 bottom-[70px] origin-bottom rounded-[20px] px-5 pt-5 pb-9 shadow-[0_6px_16px_rgb(0_0_0/0.25)] transition-all duration-200 ease-out",
+            // Raised a little above the bar. No panel: the options float
+            // right on the blurred page.
+            "absolute inset-x-0 bottom-[70px] origin-bottom px-5 pt-5 pb-9 transition-all duration-200 ease-out",
             menuOpen
               ? "pointer-events-auto translate-y-0 scale-100 opacity-100"
               : "translate-y-3 scale-95 opacity-0"
           )}
-          style={{ backgroundColor: GREEN }}
         >
           {/* Columns size to their longest label and share the leftover space,
               so "Supplement" doesn't crowd the column next to it. */}
@@ -238,7 +244,7 @@ export function TabBar({ userId }: { userId: string }) {
                 ref={index === 0 ? firstItemRef : undefined}
                 type="button"
                 onClick={() => openLogger(action.id)}
-                className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-2 text-left text-[15px] text-white outline-none transition-colors active:bg-white/15 focus-visible:bg-white/15"
+                className="flex min-h-11 cursor-pointer items-center gap-2 rounded-full px-3 text-left text-[15px] text-white outline-none transition-colors active:bg-white/15 focus-visible:bg-white/15"
               >
                 <action.icon className="size-4 shrink-0" strokeWidth={1.75} />
                 <span className="whitespace-nowrap">{action.label}</span>
@@ -257,11 +263,11 @@ export function TabBar({ userId }: { userId: string }) {
           aria-label={menuOpen ? "Close" : "Log something"}
           aria-expanded={menuOpen}
           className={cn(
-            "pointer-events-auto absolute top-0 left-1/2 flex size-[54px] -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-white outline-none transition-[transform,box-shadow] active:scale-95 focus-visible:ring-2 focus-visible:ring-white/70",
-            // No shadow while open, so it melts into the green box above it.
-            !menuOpen && "shadow-[0_4px_10px_rgb(0_0_0/0.2)]"
+            // Clear, frosted circle: whatever is behind it shows through
+            // blurred, the same way the page does behind the open menu.
+            "pointer-events-auto absolute top-0 left-1/2 flex size-[54px] -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border-[0.5px] border-white bg-transparent text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.3),0_8px_20px_-8px_rgb(0_0_0/0.6)] outline-none transition-transform active:scale-95 focus-visible:ring-2 focus-visible:ring-white/70"
           )}
-          style={{ backgroundColor: GREEN }}
+          style={{ backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)" }}
         >
           <Plus
             className={cn(

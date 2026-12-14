@@ -3,10 +3,10 @@
 import * as React from "react"
 import { Check } from "lucide-react"
 
-import { ErrorText, NumberInput, SaveButton, toNumber } from "@/components/app/log/fields"
+import { ErrorText, SaveButton, UnitInput, toNumber } from "@/components/app/log/fields"
 import type { LogContext } from "@/components/app/log/forms"
 import { slotLabel, type Program, type Slot, type SlotExercise } from "@/lib/app/program"
-import { doneToday, isDeload, nextSlot, rotationNumber, type SlotLog } from "@/lib/app/slots"
+import { doneToday, isDeload, nextSlot, type SlotLog } from "@/lib/app/slots"
 import { cn } from "@/lib/utils"
 
 const missingTable = (message: string) => /relation|schema cache|does not exist/i.test(message)
@@ -91,30 +91,34 @@ export function SlotForm({ ctx, program, onOther }: { ctx: LogContext; program: 
     <div className="flex flex-col gap-4">
       {loadError && <ErrorText>{loadError}</ErrorText>}
       {finished && (
-        <p className="rounded-xl bg-[#2FA36B]/10 px-3 py-2 text-sm text-[#1F8A57] dark:text-[#5FD39A]">
+        <p className="rounded-2xl bg-[#2FA36B]/10 px-4 py-2.5 text-sm text-[#1F8A57] dark:text-[#5FD39A]">
           {slotLabel(finished)} is done for today. Nice.
         </p>
       )}
 
       <div className="flex flex-col gap-1.5">
-        <span className="text-sm text-neutral-500 dark:text-neutral-400">
-          Rotation {rotationNumber(program, logs)}
-          {deload ? " · deload: half the sets, same weights" : ""}
-        </span>
-        <div className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">
+        {/* Only shown on a deload rotation, since it changes the sets. */}
+        {deload && (
+          <span className="px-1 text-[13px] text-neutral-500 dark:text-neutral-400">
+            Deload: half the sets, same weights
+          </span>
+        )}
+        {/* The buttons stretch to fill the row edge to edge; a long program
+            still scrolls instead of squeezing them. */}
+        <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none]">
           {program.slots.map((s) => (
             <button
               key={s.n}
               type="button"
               onClick={() => setPick(s.n)}
               aria-pressed={s.n === slot.n}
+              aria-label={`Slot ${s.n}`}
               className={cn(
-                "h-9 shrink-0 cursor-pointer rounded-full border px-3 text-sm whitespace-nowrap transition-colors",
+                "h-10 min-w-10 flex-1 shrink-0 cursor-pointer rounded-full border text-sm tabular-nums whitespace-nowrap transition-colors",
                 s.n === slot.n ? "gloss" : "chip text-neutral-700 dark:text-neutral-300"
               )}
             >
               {s.n}
-              {s.n === next.n ? " · next" : ""}
             </button>
           ))}
         </div>
@@ -259,35 +263,33 @@ function SlotSession({
       }}
       className="flex flex-col gap-4"
     >
-      <div>
-        <h3 className="text-xl font-semibold tracking-tight">{slotLabel(slot)}</h3>
-        <p className="text-sm text-neutral-500 dark:text-neutral-400">
-          {slot.focus}
-          {slot.minutes ? ` · ${slot.minutes}` : ""}
-        </p>
-      </div>
+      {/* Serif like the page titles. */}
+      <h3 className="px-1 [font-family:var(--font-caladea),Georgia,serif] text-[32px] leading-none tracking-tight">{slot.name}</h3>
 
       {slot.kind === "rest" && (
         <p className="text-[15px] text-neutral-600 dark:text-neutral-300">
-          Rest slot. Take it whenever you need it, and never go more than 3 lifting slots in a row without one.
+          Take it whenever you need it. No more than 3 lifting slots in a row without one.
         </p>
       )}
 
       {slot.cardio && (
-        <div className="flex flex-col gap-2 rounded-2xl bg-neutral-100 p-3 dark:bg-neutral-800/60">
-          <span className="text-[15px] font-medium">{slot.cardio.activity === "run" ? "Run" : "Bike"}</span>
-          <span className="text-xs text-neutral-500 dark:text-neutral-400">{slot.cardio.target}</span>
-          <div className="grid grid-cols-2 gap-2">
-            <NumberInput value={miles} onChange={(e) => setMiles(e.target.value)} placeholder="Miles" aria-label="Miles" />
-            <NumberInput value={minutes} onChange={(e) => setMinutes(e.target.value)} placeholder="Minutes" aria-label="Minutes" />
-          </div>
+        <div className="flex gap-2">
+          <UnitInput unit="mi" value={miles} onChange={(e) => setMiles(e.target.value)} aria-label={`${slot.cardio.activity === "run" ? "Run" : "Ride"} miles`} />
+          <UnitInput unit="min" value={minutes} onChange={(e) => setMinutes(e.target.value)} aria-label={`${slot.cardio.activity === "run" ? "Run" : "Ride"} minutes`} />
         </div>
       )}
 
       {slot.exercises.length > 0 && (
-        <ul className="flex flex-col gap-2">
+        <ul className="overflow-hidden rounded-3xl bg-neutral-100 dark:bg-white/[0.04] dark:shadow-[inset_0_0_0_1px_rgb(255_255_255/0.05)]">
           {slot.exercises.map((e, i) => (
-            <ExerciseRow key={e.name} exercise={e} row={rows[i]} deload={deload} onChange={(patch) => update(i, patch)} />
+            <ExerciseRow
+              key={e.name}
+              exercise={e}
+              row={rows[i]}
+              deload={deload}
+              last={last.get(e.name)}
+              onChange={(patch) => update(i, patch)}
+            />
           ))}
         </ul>
       )}
@@ -326,53 +328,74 @@ function SlotSession({
   )
 }
 
+/**
+ * One line per exercise: name and target. Tapping it ticks it and opens
+ * the sets / reps / weight boxes, already filled from the program and
+ * last time, so a normal session is just a tap per exercise.
+ */
 function ExerciseRow({
   exercise: e,
   row,
   deload,
+  last,
   onChange,
 }: {
   exercise: SlotExercise
   row: Row
   deload: boolean
+  last: Last | undefined
   onChange: (patch: Partial<Row>) => void
 }) {
   const sets = deload ? Math.ceil(e.sets / 2) : e.sets
   const top = topOf(e.target)
-  // Typing in a box means you did it, so tick it for you.
   const edit = (patch: Partial<Row>) => onChange({ ...patch, done: true })
+  const lastWeight = last?.weight != null ? `${last.weight} ${last.unit === "kg" ? "kg" : "lb"}` : null
 
   return (
-    <li className={cn("rounded-2xl border p-3 transition-colors", row.done ? "border-[#2FA36B]/50 bg-[#2FA36B]/[0.06]" : "border-neutral-200 dark:border-neutral-800")}>
+    <li className="border-t border-white first:border-t-0 dark:border-white/[0.05]">
       <button
         type="button"
         onClick={() => onChange({ done: !row.done })}
         aria-pressed={row.done}
-        className="flex w-full cursor-pointer items-start gap-3 text-left"
+        aria-expanded={row.done}
+        className="flex min-h-14 w-full cursor-pointer items-center gap-3 px-4 py-2.5 text-left"
       >
         <Tick on={row.done} />
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="text-[15px] font-medium">{e.name}</span>
-          <span className="text-xs text-neutral-500 dark:text-neutral-400">
-            {sets} × {e.target}
-            {e.hold ? "s" : ""}
-            {e.per ? ` ${e.per}` : ""}
-            {e.note ? ` · ${e.note}` : ""}
-          </span>
+        <span className="min-w-0 flex-1 text-[15px] font-medium">{e.name}</span>
+        <span className="shrink-0 text-sm text-neutral-500 tabular-nums dark:text-neutral-400">
+          {sets} × {e.target}
+          {e.hold ? "s" : ""}
         </span>
       </button>
-      <div className="mt-2 grid grid-cols-3 gap-2 pl-9">
-        <NumberInput value={row.sets} onChange={(ev) => edit({ sets: ev.target.value })} inputMode="numeric" aria-label="Sets" placeholder="Sets" className="h-10 px-3" />
-        <NumberInput
-          value={row.reps}
-          onChange={(ev) => edit({ reps: ev.target.value })}
-          inputMode="numeric"
-          aria-label={e.hold ? "Seconds" : "Reps"}
-          placeholder={top ? `${top}${e.hold ? "s" : " reps"}` : e.hold ? "Secs" : "Reps"}
-          className="h-10 px-3"
-        />
-        <NumberInput value={row.weight} onChange={(ev) => edit({ weight: ev.target.value })} aria-label="Weight" placeholder="lbs / BW" className="h-10 px-3" />
-      </div>
+      {row.done && (
+        <div className="flex flex-col gap-2 px-4 pb-3 pl-[52px]">
+          {(e.note || e.per || lastWeight) && (
+            <span className="text-xs text-neutral-500 dark:text-neutral-400">
+              {[e.per, e.note, lastWeight && `last ${lastWeight}`].filter(Boolean).join(" · ")}
+            </span>
+          )}
+          <div className="flex gap-2">
+            <UnitInput unit="sets" value={row.sets} onChange={(ev) => edit({ sets: ev.target.value })} inputMode="numeric" aria-label="Sets" className="[&_input]:h-11" />
+            <UnitInput
+              unit={e.hold ? "sec" : "reps"}
+              value={row.reps}
+              onChange={(ev) => edit({ reps: ev.target.value })}
+              inputMode="numeric"
+              aria-label={e.hold ? "Seconds" : "Reps"}
+              placeholder={top ? String(top) : undefined}
+              className="[&_input]:h-11"
+            />
+            <UnitInput
+              unit={last?.unit === "kg" ? "kg" : "lb"}
+              value={row.weight}
+              onChange={(ev) => edit({ weight: ev.target.value })}
+              aria-label="Weight, empty for bodyweight"
+              placeholder="BW"
+              className="[&_input]:h-11"
+            />
+          </div>
+        </div>
+      )}
     </li>
   )
 }

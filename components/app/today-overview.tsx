@@ -6,24 +6,33 @@ import {
   BookOpen,
   Check,
   Dumbbell,
+  Flame,
   Footprints,
-  Moon,
   Scale,
   Utensils,
   Wallet,
   type LucideIcon,
 } from "lucide-react"
 
+import { celebrate } from "@/components/app/celebration"
 import { usePrefs } from "@/components/app/prefs-context"
-import { CaloriesRadial, MoneyBars, WeightLine } from "@/components/app/today-charts"
+import { CaloriesRadial, WeightLine } from "@/components/app/today-charts"
 import { useHabits } from "@/components/dashboard/habits-context"
 import { OPEN_LOGGER_EVENT } from "@/components/app/quick-actions"
-import { planLabel, workoutPlan, type SectionId } from "@/lib/app/prefs"
+import { type SectionId } from "@/lib/app/prefs"
 import { getProgram, slotLabel, type Program } from "@/lib/app/program"
 import { doneToday, nextSlot, type SlotLog } from "@/lib/app/slots"
-import { incomeTotal, isMoneyIn, netSpent, TX_LABEL } from "@/lib/app/money"
+import { isMoneyIn, TX_LABEL } from "@/lib/app/money"
 import { CARDIO, type CardioActivity } from "@/lib/app/workouts"
-import { completedOn, dateKey, isDueOn, scheduleLabel } from "@/lib/habits"
+import {
+  allDoneStreak,
+  completedOn,
+  dateKey,
+  isDueOn,
+  scheduleLabel,
+  type Completion,
+  type Habit,
+} from "@/lib/habits"
 import type {
   GymRow,
   JournalRow,
@@ -36,7 +45,7 @@ import type {
 import { cn } from "@/lib/utils"
 
 export type TodayData = {
-  nutrition: Pick<NutritionRow, "id" | "date" | "meal_type" | "food_name" | "calories" | "protein">[]
+  nutrition: Pick<NutritionRow, "id" | "date" | "meal_type" | "food_name" | "calories" | "protein" | "carbs" | "fat" | "fiber" | "sugar">[]
   transactions: Pick<TransactionRow, "id" | "date" | "amount" | "transaction_type" | "description" | "category">[]
   gym: Pick<GymRow, "id" | "date" | "exercise" | "sets" | "reps" | "weight" | "unit">[]
   runs: RunRow[]
@@ -45,7 +54,7 @@ export type TodayData = {
   journal: Pick<JournalRow, "id" | "date" | "title" | "mood">[]
   /** Up to 7 most recent weigh-ins, oldest first. */
   weights: Pick<WeightRow, "id" | "date" | "weight" | "unit">[]
-  goals: { calories: number; protein: number }
+  goals: { calories: number; protein: number; carbs: number; fat: number; fiber: number; sugar: number }
   /** Latest slot-program logs, newest first. */
   slotLogs: (SlotLog & { program: string })[]
 }
@@ -83,17 +92,6 @@ function subscribe(callback: () => void) {
 const getToday = () => dateKey(new Date())
 const getServerToday = () => null
 
-function shiftKey(key: string, days: number) {
-  const [y, m, d] = key.split("-").map(Number)
-  return dateKey(new Date(y, m - 1, d + days))
-}
-
-function hoursLabel(hours: number) {
-  const h = Math.floor(hours)
-  const m = Math.round((hours - h) * 60)
-  return m === 0 ? `${h}h` : `${h}h ${m}m`
-}
-
 function Card({
   className,
   children,
@@ -126,11 +124,21 @@ function IconChip({ icon: Icon, color }: { icon: LucideIcon; color: string }) {
 
 /* ---------------------------------------------------------------- Habits */
 
-function HabitsCard({ today }: { today: string }) {
+/** Every habit due today is checked off. */
+function allHabitsDone(habits: Habit[], completions: Completion[], today: string) {
+  const due = habits.filter((h) => isDueOn(h, today))
+  const done = completedOn(completions, today)
+  return due.length > 0 && due.every((h) => done.has(h.id))
+}
+
+function HabitsCard({ today, onFinish, onUndo }: { today: string; onFinish: () => void; onUndo: () => void }) {
   const { habits: allHabits, completions, toggleToday, loadError } = useHabits()
   // Only what's due today (repeating tasks can be set to certain weekdays).
   const habits = allHabits.filter((h) => isDueOn(h, today))
   const done = new Set([...completedOn(completions, today)].filter((id) => habits.some((h) => h.id === id)))
+  const streak = allDoneStreak(allHabits, completions, today)
+  // Tapping the streak brings the list back (to fix a mis-tap, say).
+  const [showList, setShowList] = React.useState(false)
 
   return (
     <Card>
@@ -140,6 +148,18 @@ function HabitsCard({ today }: { today: string }) {
       />
       {loadError ? (
         <p className="px-4 pb-4 text-sm text-neutral-500 dark:text-neutral-400">Couldn&apos;t load habits.</p>
+      ) : habits.length > 0 && done.size === habits.length && !showList ? (
+        // All done for today: the list steps aside for the streak.
+        <button
+          type="button"
+          onClick={() => setShowList(true)}
+          aria-label={`${streak} day streak. Show habits`}
+          className="flex w-full cursor-pointer items-center justify-center gap-2 animate-in fade-in-0 zoom-in-75 duration-700"
+          style={{ color: "#F28C38", paddingTop: 16, paddingBottom: 40 }}
+        >
+          <Flame className="size-9" style={{ fill: "rgb(242 140 56 / 0.3)" }} strokeWidth={1.75} />
+          <span className="text-[40px] leading-none font-medium tabular-nums">{streak}</span>
+        </button>
       ) : habits.length === 0 ? (
         <p className="px-4 pb-4 text-sm text-neutral-500 dark:text-neutral-400">
           {allHabits.length ? "Nothing due today." : "No habits yet. Add a repeating task with + → Task."}
@@ -153,7 +173,16 @@ function HabitsCard({ today }: { today: string }) {
               <li key={habit.id} className="mx-4 border-t border-black/[0.07] first:border-t-0 dark:border-white/[0.08]">
                 <button
                   type="button"
-                  onClick={() => toggleToday(habit.id)}
+                  onClick={() => {
+                    // Checking off the last one left for today: celebrate.
+                    if (isDone) onUndo()
+                    if (!isDone && done.size === habits.length - 1) {
+                      celebrate()
+                      setShowList(false)
+                      onFinish()
+                    }
+                    toggleToday(habit.id)
+                  }}
                   aria-pressed={isDone}
                   className="-mx-4 flex min-h-12 w-[calc(100%+2rem)] cursor-pointer items-center gap-3 px-4 text-left active:bg-neutral-50 dark:active:bg-neutral-800"
                 >
@@ -186,40 +215,6 @@ function HabitsCard({ today }: { today: string }) {
   )
 }
 
-/* --------------------------------------------------------------- Numbers */
-
-function StatCard({
-  href,
-  icon,
-  color,
-  label,
-  value,
-  hint,
-}: {
-  href: string
-  icon: LucideIcon
-  color: string
-  label: string
-  value: string
-  hint: string
-}) {
-  return (
-    <Link
-      href={href}
-      className="flex min-h-[124px] flex-col gap-2 glass rounded-2xl p-4 transition-transform active:scale-[0.985]"
-    >
-      <div className="flex items-center justify-between">
-        <span className="text-sm text-neutral-500 dark:text-neutral-400">{label}</span>
-        <IconChip icon={icon} color={color} />
-      </div>
-      <span className="text-2xl font-medium tracking-tight tabular-nums text-neutral-900 dark:text-neutral-100">
-        {value}
-      </span>
-      <span className="text-xs text-neutral-500 dark:text-neutral-400">{hint}</span>
-    </Link>
-  )
-}
-
 /* -------------------------------------------------------------- Up next */
 
 function UpNextCard({ program, logs, today }: { program: Program; logs: SlotLog[]; today: string }) {
@@ -233,14 +228,11 @@ function UpNextCard({ program, logs, today }: { program: Program; logs: SlotLog[
     >
       <IconChip icon={done ? Check : Dumbbell} color={COLORS.gym} />
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="text-sm text-neutral-500 dark:text-neutral-400">
-          {done ? `${slotLabel(done)} done · next time` : "Up next"}
-        </span>
+        {/* Just the slot. The small line only appears once today's is done. */}
+        {done && (
+          <span className="text-sm text-neutral-500 dark:text-neutral-400">{slotLabel(done)} done · next time</span>
+        )}
         <span className="truncate text-[17px] font-medium text-neutral-900 dark:text-neutral-100">{slotLabel(next)}</span>
-        <span className="text-xs text-neutral-500 dark:text-neutral-400">
-          {next.focus}
-          {next.minutes ? ` · ${next.minutes}` : ""}
-        </span>
       </span>
       {!done && <span className="chip shrink-0 rounded-full px-3 py-1.5 text-sm">Start</span>}
     </button>
@@ -252,6 +244,52 @@ function UpNextCard({ program, logs, today }: { program: Program; logs: SlotLog[
 export function TodayOverview({ data }: { data: TodayData }) {
   const today = React.useSyncExternalStore(subscribe, getToday, getServerToday)
   const { prefs } = usePrefs()
+  const { habits, completions } = useHabits()
+  // Once the day's habits are all done, their card moves down above
+  // "Logged today". Finishing them here waits for the celebration first
+  // ("waiting"), then the card fades and shrinks away up top and grows
+  // back in at the bottom. Already done on load, it just starts down there.
+  const [habitsSettled, setHabitsSettled] = React.useState<boolean | null>(null)
+  const finishTimer = React.useRef<number | undefined>(undefined)
+  const habitsTop = React.useRef<HTMLDivElement>(null)
+  const justMoved = React.useRef(false)
+  React.useEffect(() => () => window.clearTimeout(finishTimer.current), [])
+  function onHabitsFinish() {
+    setHabitsSettled(false)
+    window.clearTimeout(finishTimer.current)
+    finishTimer.current = window.setTimeout(() => {
+      const el = habitsTop.current
+      const move = () => {
+        justMoved.current = true
+        setHabitsSettled(true)
+      }
+      if (!el) return move()
+      el.animate(
+        [
+          { opacity: 1, transform: "scale(1)" },
+          { opacity: 0, transform: "scale(0.85)" },
+        ],
+        { duration: 500, easing: "ease-in", fill: "forwards" }
+      ).finished.then(move, move)
+    }, 3600)
+  }
+  // Unchecking one calls off a move that hasn't happened yet.
+  function onHabitsUndo() {
+    window.clearTimeout(finishTimer.current)
+    setHabitsSettled(null)
+  }
+  // The card arriving at the bottom: the same fade and shrink, in reverse.
+  const growIn = React.useCallback((el: HTMLDivElement | null) => {
+    if (!el || !justMoved.current) return
+    justMoved.current = false
+    el.animate(
+      [
+        { opacity: 0, transform: "scale(0.85)" },
+        { opacity: 1, transform: "scale(1)" },
+      ],
+      { duration: 500, easing: "ease-out" }
+    )
+  }, [])
   const on = (id: SectionId) => !prefs.hiddenSections?.includes(id)
   const program = getProgram(prefs.trainingProgram)
 
@@ -265,70 +303,19 @@ export function TodayOverview({ data }: { data: TodayData }) {
   const meals = data.nutrition.filter(isToday)
   const calories = meals.reduce((sum, m) => sum + (m.calories ?? 0), 0)
   const protein = Math.round(meals.reduce((sum, m) => sum + (m.protein ?? 0), 0))
+  const gramsOf = (key: "carbs" | "fat" | "fiber" | "sugar") => Math.round(meals.reduce((sum, m) => sum + Number(m[key] ?? 0), 0))
 
   const money = data.transactions.filter(isToday)
-  // Money card covers the whole month on the phone's calendar.
-  const thisMonth = data.transactions.filter((t) => t.date.slice(0, 7) === today.slice(0, 7))
-  const monthIncome = incomeTotal(thisMonth)
-  // Paid-back money comes off spending (see lib/app/money.ts).
-  const monthExpense = netSpent(thisMonth)
-  const monthName = new Date(`${today}T12:00:00`).toLocaleDateString("en-US", { month: "long" })
 
   const lifts = data.gym.filter(isToday)
   const exercises = [...new Set(lifts.map((l) => l.exercise))]
   const runs = data.runs.filter(isToday)
-  const miles = runs.reduce((sum, r) => sum + Number(r.distance_miles), 0)
   const cardio = data.cardio.filter(isToday)
-  // Rides, swims, walks and hikes named the way they'll read in the card hint.
-  const cardioNames = cardio.map((c) => CARDIO[c.activity].noun.toLowerCase())
-
-  // Last night = a sleep entry dated today, or failing that, yesterday.
-  const sleep =
-    data.sleep.find((s) => s.date === today) ??
-    data.sleep.find((s) => s.date === shiftKey(today, -1)) ??
-    null
 
   const journal = data.journal.filter(isToday)
   const weight = data.weights[data.weights.length - 1] ?? null
   const weightUnit = weight?.unit === "kg" ? "kg" : "lb"
   const weighedToday = weight?.date === today
-
-  // What the workout plan in Settings says today should be.
-  const planned = workoutPlan(prefs)?.[new Date(`${today}T12:00:00`).getDay()] ?? null
-  const doneKinds = new Set([
-    ...(exercises.length ? ["lift"] : []),
-    ...(runs.length ? ["run"] : []),
-    ...cardio.map((c) => c.activity),
-  ])
-  const stillToDo = planned ? planned.filter((k) => !doneKinds.has(k)) : []
-  const sessions = exercises.length + runs.length + cardio.length
-  const workoutValue =
-    exercises.length > 0
-      ? `${exercises.length} lift${exercises.length === 1 ? "" : "s"}`
-      : sessions > 0
-        ? `${sessions} session${sessions === 1 ? "" : "s"}`
-        : planned?.length
-          ? planLabel(planned)!
-          : "Rest"
-  const extras = [miles > 0 ? `${miles.toFixed(1)} mi run` : null, ...cardioNames].filter(Boolean)
-  const loggedHint =
-    exercises.length > 0 && extras.length
-      ? `+ ${extras.join(", ")}`
-      : exercises.length > 0
-        ? exercises.slice(0, 2).join(", ") + (exercises.length > 2 ? "…" : "")
-        : extras.length
-          ? extras.join(", ")
-          : null
-  const workoutHint =
-    sessions === 0
-      ? planned === null
-        ? "Nothing logged yet"
-        : planned.length
-          ? "Planned today · not logged yet"
-          : "Rest day"
-      : stillToDo.length
-        ? `${loggedHint} · ${planLabel(stillToDo)} still to do`
-        : (loggedHint ?? "")
 
   // Everything logged today, in one list.
   type Entry = { key: string; icon: LucideIcon; color: string; title: string; detail: string; href: string }
@@ -407,6 +394,7 @@ export function TodayOverview({ data }: { data: TodayData }) {
   ]
 
   const entries = allEntries.filter((e) => on(SECTION_OF[e.key.split("-")[0]]))
+  const habitsLow = allHabitsDone(habits, completions, today) && habitsSettled !== false
 
   return (
     <div className="flex flex-col gap-4">
@@ -414,7 +402,11 @@ export function TodayOverview({ data }: { data: TodayData }) {
         <UpNextCard program={program} logs={data.slotLogs.filter((l) => l.program === program.id)} today={today} />
       )}
 
-      {on("habits") && <HabitsCard today={today} />}
+      {on("habits") && !habitsLow && (
+        <div ref={habitsTop}>
+          <HabitsCard today={today} onFinish={onHabitsFinish} onUndo={onHabitsUndo} />
+        </div>
+      )}
 
       {on("nutrition") && (
       <CaloriesRadial
@@ -423,34 +415,15 @@ export function TodayOverview({ data }: { data: TodayData }) {
         goal={data.goals.calories}
         protein={protein}
         proteinGoal={data.goals.protein}
+        macros={[
+          { label: "Carbs", grams: gramsOf("carbs"), goal: data.goals.carbs, color: "#3FA2E8" },
+          { label: "Fat", grams: gramsOf("fat"), goal: data.goals.fat, color: "#B068E0" },
+          { label: "Fiber", grams: gramsOf("fiber"), goal: data.goals.fiber, color: "#5DB548" },
+          { label: "Sugar", grams: gramsOf("sugar"), goal: data.goals.sugar, color: "#E2609A" },
+        ]}
       />
       )}
 
-      {/* An odd card out spans the full row. */}
-      <div className="grid grid-cols-2 gap-3 empty:hidden [&>*:last-child:nth-child(odd)]:col-span-2">
-        {on("workout") && (
-        <StatCard
-          href={LINKS.gym}
-          icon={Dumbbell}
-          color={COLORS.gym}
-          label="Workout"
-          value={workoutValue}
-          hint={workoutHint}
-        />
-        )}
-        {on("sleep") && (
-        <StatCard
-          href={LINKS.sleep}
-          icon={Moon}
-          color={COLORS.sleep}
-          label="Sleep"
-          value={sleep?.hours != null ? hoursLabel(Number(sleep.hours)) : "—"}
-          hint={sleep ? (sleep.score != null ? `Score ${sleep.score} · last night` : "Last night") : "Not logged"}
-        />
-        )}
-      </div>
-
-      {on("money") && <MoneyBars href={LINKS.money} month={monthName} income={monthIncome} expense={monthExpense} />}
 
       {on("weight") && (
       <WeightLine
@@ -460,6 +433,12 @@ export function TodayOverview({ data }: { data: TodayData }) {
           .filter((w) => w.weight != null)
           .map((w) => ({ date: w.date, weight: Number(w.weight) }))}
       />
+      )}
+
+      {on("habits") && habitsLow && (
+        <div ref={growIn}>
+          <HabitsCard today={today} onFinish={onHabitsFinish} onUndo={onHabitsUndo} />
+        </div>
       )}
 
       <Card>

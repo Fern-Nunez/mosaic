@@ -198,3 +198,36 @@ export function completedOn(
   )
 }
 
+
+/**
+ * How many days in a row every habit due that day was done, counting back
+ * from today. Today only counts once it's all done (until then the streak
+ * runs through yesterday, so it doesn't look broken all morning). Days
+ * with nothing due are skipped. A habit counts only from the first day it
+ * was ever checked off, so adding a new one doesn't erase older days.
+ */
+export function allDoneStreak(habits: Habit[], completions: Completion[], today: string): number {
+  if (habits.length === 0) return 0
+  const doneOn = new Map<string, Set<string>>()
+  const firstDone = new Map<string, string>()
+  for (const c of completions) {
+    if (!doneOn.has(c.date)) doneOn.set(c.date, new Set())
+    doneOn.get(c.date)!.add(c.habitId)
+    const first = firstDone.get(c.habitId)
+    if (!first || c.date < first) firstDone.set(c.habitId, c.date)
+  }
+  const [y, m, d] = today.split("-").map(Number)
+  let streak = 0
+  for (let back = 0; back < 1000; back++) {
+    const day = dateKey(new Date(y, m - 1, d - back))
+    const due = habits.filter((h) => isDueOn(h, day) && (back === 0 || (firstDone.get(h.id) ?? "9999") <= day))
+    if (due.length === 0) {
+      if (back > 0 && [...firstDone.values()].every((f) => f > day)) break // before any habit existed
+      continue
+    }
+    const done = doneOn.get(day)
+    if (due.every((h) => done?.has(h.id))) streak++
+    else if (back > 0) break
+  }
+  return streak
+}

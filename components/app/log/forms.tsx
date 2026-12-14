@@ -5,22 +5,25 @@ import type { SupabaseClient } from "@supabase/supabase-js"
 import { Camera, Check, Loader2, MessageSquareText, Repeat2, X } from "lucide-react"
 
 import {
-  Choice,
+  BigNumber,
+  DatePill,
   ErrorText,
-  Field,
-  FieldGroup,
+  More,
   NumberInput,
   Recents,
   SaveButton,
   Segmented,
+  Stepper,
   TextArea,
   TextInput,
+  UnitInput,
+  UnitToggle,
   toNumber,
 } from "@/components/app/log/fields"
 import { SlotForm } from "@/components/app/log/slot-form"
 import { useHabits } from "@/components/dashboard/habits-context"
 import { usePrefs } from "@/components/app/prefs-context"
-import { TX_LABEL, type TxType } from "@/lib/app/money"
+import type { TxType } from "@/lib/app/money"
 import { supplementDue, supplementSchedule } from "@/lib/app/prefs"
 import { getProgram } from "@/lib/app/program"
 import { CARDIO, type CardioActivity } from "@/lib/app/workouts"
@@ -62,11 +65,29 @@ function useSave(ctx: LogContext) {
   return { busy, error, setError, run }
 }
 
-function DateField({ value, onChange, label = "Date", hint }: { value: string; onChange: (v: string) => void; label?: string; hint?: string }) {
+/** Bottom of every logger: the date as a small pill, then Save. */
+function Finish({
+  ctx,
+  date,
+  setDate,
+  busy,
+  disabled,
+  children,
+}: {
+  ctx: LogContext
+  date: string
+  setDate: (v: string) => void
+  busy: boolean
+  disabled?: boolean
+  children: React.ReactNode
+}) {
   return (
-    <Field label={label} hint={hint}>
-      <TextInput type="date" value={value} onChange={(e) => onChange(e.target.value)} required />
-    </Field>
+    <div className="mt-2 flex items-center gap-2">
+      <DatePill value={date} onChange={setDate} today={ctx.today} className="h-14 px-4" />
+      <SaveButton busy={busy} disabled={disabled} className="mt-0 flex-1">
+        {children}
+      </SaveButton>
+    </div>
   )
 }
 
@@ -155,28 +176,24 @@ export function MoneyForm({ ctx, existing }: FormProps & { existing?: EditableTr
           setConfirmDelete(false)
         }}
       />
+      <BigNumber label="Amount" value={amount} onChange={setAmount} placeholder="0.00" prefix="$" />
+      <TextInput
+        value={description}
+        onChange={(e) => setDescription(e.target.value)}
+        placeholder={type === "reimbursement" ? `Who paid you back, e.g. ${placeholder}` : placeholder}
+        aria-label={type === "reimbursement" ? "Who / what for" : "What for"}
+      />
       {type === "reimbursement" && (
-        <p className="-mt-1 text-sm text-neutral-500 dark:text-neutral-400">
-          Someone paying you back for something you already logged. It lowers your spending instead of counting as income.
-        </p>
-      )}
-      <Field label="Amount">
-        <div className="relative">
-          <span className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-lg text-neutral-500">$</span>
-          <NumberInput value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" className="h-14 pl-8 text-2xl tabular-nums" />
-        </div>
-      </Field>
-      <Field label={type === "reimbursement" ? "Who / what for" : "What for"}>
-        <TextInput value={description} onChange={(e) => setDescription(e.target.value)} placeholder={placeholder} />
-      </Field>
-      {type === "reimbursement" && (
-        <FieldGroup label="How">
-          <Choice options={PAYBACK_METHODS as readonly { value: string; label: string }[]} value={method} onChange={(m) => setMethod(m === method ? null : m)} />
-        </FieldGroup>
+        <Segmented
+          options={PAYBACK_METHODS as readonly { value: string; label: string }[]}
+          value={method}
+          onChange={(m) => setMethod(m === method ? null : m)}
+        />
       )}
       {type !== "income" && (
-        <FieldGroup label={type === "reimbursement" ? "It was for" : "Category"}>
-          <Choice
+        <div className="flex flex-col gap-1.5">
+          <Stepper
+            placeholder={type === "reimbursement" ? "It was for" : "Category"}
             options={EXPENSE_CATEGORIES.map((c) => ({ value: c, label: c }))}
             value={category}
             onChange={(c) => {
@@ -184,11 +201,12 @@ export function MoneyForm({ ctx, existing }: FormProps & { existing?: EditableTr
               setError(null)
             }}
           />
-        </FieldGroup>
+        </div>
       )}
-      <DateField value={date} onChange={setDate} />
       <ErrorText>{error}</ErrorText>
-      <SaveButton busy={busy}>{existing ? "Save changes" : `Save ${TX_LABEL[type].toLowerCase()}`}</SaveButton>
+      <Finish ctx={ctx} date={date} setDate={setDate} busy={busy}>
+        {existing ? "Save changes" : "Save"}
+      </Finish>
       {existing && (
         <button
           type="button"
@@ -326,11 +344,6 @@ function FreeWorkoutForm({ ctx, onProgram }: FormProps & { onProgram?: () => voi
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-4">
-      {onProgram && (
-        <button type="button" onClick={onProgram} className="cursor-pointer self-start text-sm text-[#318E63]">
-          ← Back to your program
-        </button>
-      )}
       <Segmented
         options={[
           { value: "lift", label: "Lift" },
@@ -342,41 +355,49 @@ function FreeWorkoutForm({ ctx, onProgram }: FormProps & { onProgram?: () => voi
       />
       {mode === "lift" ? (
         <>
-          <Recents items={recent.map((r) => ({ key: r.exercise, label: r.exercise }))} onPick={pick} />
-          <Field label="Exercise">
-            <TextInput value={exercise} onChange={(e) => setExercise(e.target.value)} placeholder="Bench Press" />
-          </Field>
-          <div className="grid grid-cols-3 gap-3">
-            <Field label="Sets"><NumberInput value={sets} onChange={(e) => setSets(e.target.value)} inputMode="numeric" /></Field>
-            <Field label="Reps"><NumberInput value={reps} onChange={(e) => setReps(e.target.value)} inputMode="numeric" placeholder="8" /></Field>
-            <Field label="Weight">
-              <NumberInput value={unit === "bodyweight" ? "" : weight} onChange={(e) => setWeight(e.target.value)} disabled={unit === "bodyweight"} placeholder={unit === "bodyweight" ? "BW" : "135"} />
-            </Field>
+          <Recents label="Recent lifts" items={recent.map((r) => ({ key: r.exercise, label: r.exercise }))} onPick={pick} />
+          <TextInput value={exercise} onChange={(e) => setExercise(e.target.value)} placeholder="Exercise" aria-label="Exercise" />
+          <div className="flex gap-2">
+            <UnitInput unit="sets" value={sets} onChange={(e) => setSets(e.target.value)} inputMode="numeric" aria-label="Sets" />
+            <UnitInput unit="reps" value={reps} onChange={(e) => setReps(e.target.value)} inputMode="numeric" aria-label="Reps" />
+            <NumberInput
+              value={unit === "bodyweight" ? "" : weight}
+              onChange={(e) => setWeight(e.target.value)}
+              disabled={unit === "bodyweight"}
+              placeholder={unit === "bodyweight" ? "BW" : "Weight"}
+              aria-label="Weight"
+              className="flex-1"
+            />
+            <UnitToggle
+              label="Unit"
+              options={[{ value: "lbs", label: "lbs" }, { value: "kg", label: "kg" }, { value: "bodyweight", label: "BW" }] as const}
+              value={unit}
+              onChange={setUnit}
+            />
           </div>
-          <Choice options={[{ value: "lbs", label: "lbs" }, { value: "kg", label: "kg" }, { value: "bodyweight", label: "Bodyweight" }] as const} value={unit} onChange={setUnit} />
         </>
       ) : (
-        <>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Distance" hint={mode === "swim" ? swimUnit : "miles"}>
-              <NumberInput
-                value={miles}
-                onChange={(e) => setMiles(e.target.value)}
-                placeholder={{ run: "3.1", bike: "12", swim: "1000", walk: "2", hike: "5" }[mode]}
-              />
-            </Field>
-            <Field label="Time" hint="minutes">
-              <NumberInput value={minutes} onChange={(e) => setMinutes(e.target.value)} placeholder={{ run: "28", bike: "45", swim: "28", walk: "40", hike: "120" }[mode]} />
-            </Field>
-          </div>
-          {mode === "swim" && (
-            <Choice options={[{ value: "yd", label: "Yards" }, { value: "m", label: "Meters" }] as const} value={swimUnit} onChange={setSwimUnit} />
+        <div className="flex gap-2">
+          {mode === "swim" ? (
+            <>
+              <NumberInput value={miles} onChange={(e) => setMiles(e.target.value)} placeholder="Distance" aria-label={`Distance in ${swimUnit === "yd" ? "yards" : "meters"}`} className="flex-1" />
+              <UnitToggle label="Unit" options={[{ value: "yd", label: "yd" }, { value: "m", label: "m" }] as const} value={swimUnit} onChange={setSwimUnit} />
+            </>
+          ) : (
+            <UnitInput unit="mi" value={miles} onChange={(e) => setMiles(e.target.value)} aria-label="Miles" />
           )}
-        </>
+          <UnitInput unit="min" value={minutes} onChange={(e) => setMinutes(e.target.value)} aria-label="Minutes" />
+        </div>
       )}
-      <DateField value={date} onChange={setDate} />
       <ErrorText>{error}</ErrorText>
-      <SaveButton busy={busy}>{{ lift: "Save lift", run: "Save run", bike: "Save ride", swim: "Save swim", walk: "Save walk", hike: "Save hike" }[mode]}</SaveButton>
+      <Finish ctx={ctx} date={date} setDate={setDate} busy={busy}>
+        Save
+      </Finish>
+      {onProgram && (
+        <button type="button" onClick={onProgram} className="cursor-pointer self-center py-1 text-sm text-neutral-500 dark:text-neutral-400">
+          Back to your program
+        </button>
+      )}
     </form>
   )
 }
@@ -386,7 +407,6 @@ function FreeWorkoutForm({ ctx, onProgram }: FormProps & { onProgram?: () => voi
 const MOODS = ["happy", "motivated", "neutral", "tired", "stressed", "anxious", "sad", "angry"] as const
 
 export function JournalForm({ ctx }: FormProps) {
-  const [title, setTitle] = React.useState("")
   const [entry, setEntry] = React.useState("")
   const [mood, setMood] = React.useState<(typeof MOODS)[number] | null>(null)
   const [date, setDate] = React.useState(ctx.today)
@@ -400,7 +420,7 @@ export function JournalForm({ ctx }: FormProps) {
         user_id: ctx.userId,
         workspace: ctx.workspace,
         date,
-        title: title.trim() || null,
+        title: null,
         entry: entry.trim(),
         mood,
       })
@@ -409,18 +429,17 @@ export function JournalForm({ ctx }: FormProps) {
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-4">
-      <Field label="Title" hint="optional">
-        <TextInput value={title} onChange={(e) => setTitle(e.target.value)} />
-      </Field>
-      <Field label="Entry">
-        <TextArea value={entry} onChange={(e) => setEntry(e.target.value)} placeholder="How was today?" />
-      </Field>
-      <FieldGroup label="Mood">
-        <Choice options={MOODS.map((m) => ({ value: m, label: m[0].toUpperCase() + m.slice(1) }))} value={mood} onChange={setMood} />
-      </FieldGroup>
-      <DateField value={date} onChange={setDate} />
+      <TextArea value={entry} onChange={(e) => setEntry(e.target.value)} placeholder="How was today?" aria-label="Entry" className="min-h-40" />
+      <Stepper
+        placeholder="Mood"
+        options={MOODS.map((m) => ({ value: m, label: m[0].toUpperCase() + m.slice(1) }))}
+        value={mood}
+        onChange={setMood}
+      />
       <ErrorText>{error}</ErrorText>
-      <SaveButton busy={busy}>Save entry</SaveButton>
+      <Finish ctx={ctx} date={date} setDate={setDate} busy={busy}>
+        Save
+      </Finish>
     </form>
   )
 }
@@ -460,16 +479,18 @@ export function SleepForm({ ctx }: FormProps) {
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-4">
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Hours"><NumberInput value={hours} onChange={(e) => setHours(e.target.value)} inputMode="numeric" placeholder="7" /></Field>
-        <Field label="Minutes"><NumberInput value={minutes} onChange={(e) => setMinutes(e.target.value)} inputMode="numeric" placeholder="30" /></Field>
+      <div className="flex gap-2">
+        <UnitInput unit="hr" value={hours} onChange={(e) => setHours(e.target.value)} inputMode="numeric" aria-label="Hours" className="[&_input]:h-16 [&_input]:text-3xl [&_input]:font-medium" />
+        <UnitInput unit="min" value={minutes} onChange={(e) => setMinutes(e.target.value)} inputMode="numeric" aria-label="Minutes" className="[&_input]:h-16 [&_input]:text-3xl [&_input]:font-medium" />
       </div>
-      <Field label="Sleep score" hint="optional, 0–100">
-        <NumberInput value={score} onChange={(e) => setScore(e.target.value)} inputMode="numeric" placeholder="82" />
-      </Field>
-      <DateField value={date} onChange={setDate} label="Woke up on" hint="saving the same day again replaces it" />
+      <More label="Sleep score">
+        <UnitInput unit="/ 100" value={score} onChange={(e) => setScore(e.target.value)} inputMode="numeric" aria-label="Sleep score" />
+      </More>
       <ErrorText>{error}</ErrorText>
-      <SaveButton busy={busy}>Save sleep</SaveButton>
+      {/* The date is the morning you woke up; saving it again replaces it. */}
+      <Finish ctx={ctx} date={date} setDate={setDate} busy={busy}>
+        Save
+      </Finish>
     </form>
   )
 }
@@ -520,22 +541,44 @@ export function WeightForm({ ctx }: FormProps) {
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-4">
-      <Field label="Weight" hint={last ? `last: ${last.weight} ${unit === "kg" ? "kg" : "lb"}` : undefined}>
-        <NumberInput value={weight} onChange={(e) => setWeight(e.target.value)} placeholder={last ? String(last.weight) : "165"} className="h-14 text-2xl tabular-nums" />
-      </Field>
-      <Choice options={[{ value: "lbs", label: "lbs" }, { value: "kg", label: "kg" }] as const} value={unit} onChange={setUnit} />
-      <DateField value={date} onChange={setDate} />
+      {/* Last weigh-in shows as the placeholder, so there's a number to beat. */}
+      <BigNumber
+        label="Weight"
+        value={weight}
+        onChange={setWeight}
+        placeholder={last ? String(last.weight) : "165"}
+        suffix={<UnitToggle label="Unit" options={[{ value: "lbs", label: "lbs" }, { value: "kg", label: "kg" }] as const} value={unit} onChange={setUnit} />}
+      />
       <ErrorText>{error}</ErrorText>
-      <SaveButton busy={busy}>Save weigh-in</SaveButton>
+      <Finish ctx={ctx} date={date} setDate={setDate} busy={busy}>
+        Save
+      </Finish>
     </form>
   )
 }
 
 /* ------------------------------------------------------------- Nutrition */
 
-const MEALS = ["breakfast", "lunch", "dinner", "snack", "drink"] as const
-type Meal = (typeof MEALS)[number]
-type RecentMeal = { food_name: string; meal_type: string | null; calories: number | null; protein: number | null; carbs: number | null; fat: number | null }
+type Meal = "breakfast" | "lunch" | "dinner" | "snack" | "drink"
+type Macros = { calories: number | null; protein: number | null; carbs: number | null; fat: number | null; fiber: number | null; sugar?: number | null }
+
+/**
+ * The meals logged most often, offered in the arrow picker. Picking one
+ * fills in the name and numbers: the last time it was logged under exactly
+ * this name if there is one (so a corrected entry sticks), otherwise the
+ * built-in numbers below.
+ */
+const USUAL_MEALS = {
+  // Estimate: 2 plain bagels (~270 cal each), 1 medium banana,
+  // 2 tbsp peanut butter.
+  "2 bagels with banana and peanut butter": { calories: 835, protein: 28, carbs: 140, fat: 19, fiber: 10, sugar: 29 },
+  // Not known yet: fills in the name only until it's logged once.
+  "JIU Bowl": null,
+} satisfies Record<string, Macros | null>
+type UsualMeal = keyof typeof USUAL_MEALS
+const USUAL_NAMES = Object.keys(USUAL_MEALS) as UsualMeal[]
+
+type RecentMeal = { food_name: string; meal_type: string | null } & Macros
 
 function mealForNow(): Meal {
   const h = new Date().getHours()
@@ -567,18 +610,21 @@ type Estimate = {
   carbs: number
   fat: number
   fiber: number
+  sugar?: number
   portion_size: string
   notes: string
 }
 
 export function NutritionForm({ ctx }: FormProps) {
   const [food, setFood] = React.useState("")
-  const [meal, setMeal] = React.useState<Meal>(mealForNow)
+  // No picker for this: it's set from the time of day and saved quietly.
+  const [meal] = React.useState<Meal>(mealForNow)
   const [calories, setCalories] = React.useState("")
   const [protein, setProtein] = React.useState("")
   const [carbs, setCarbs] = React.useState("")
   const [fat, setFat] = React.useState("")
   const [fiber, setFiber] = React.useState("")
+  const [sugar, setSugar] = React.useState("")
   const [portion, setPortion] = React.useState<string | null>(null)
   const [aiNote, setAiNote] = React.useState<string | null>(null)
   const [date, setDate] = React.useState(ctx.today)
@@ -596,15 +642,18 @@ export function NutritionForm({ ctx }: FormProps) {
     let cancelled = false
     ctx.supabase
       .from("nutrition")
-      .select("food_name, meal_type, calories, protein, carbs, fat")
+      // "*" so this still works before the sugar column exists.
+      .select("*")
       .eq("workspace", ctx.workspace)
+      // Only the usual meals: the latest entry of each, for its numbers.
+      .in("food_name", USUAL_NAMES)
       .order("date", { ascending: false })
-      .limit(60)
+      .limit(20)
       .then(({ data }) => {
         if (cancelled || !data) return
         const seen = new Map<string, RecentMeal>()
         for (const row of data as RecentMeal[]) if (!seen.has(row.food_name)) seen.set(row.food_name, row)
-        setRecent([...seen.values()].slice(0, 12))
+        setRecent([...seen.values()])
       })
     return () => {
       cancelled = true
@@ -653,6 +702,7 @@ export function NutritionForm({ ctx }: FormProps) {
         setCarbs(String(e.carbs))
         setFat(String(e.fat))
         setFiber(String(e.fiber))
+        setSugar(e.sugar != null ? String(e.sugar) : "")
         setPortion(e.portion_size || null)
         setAiNote(e.notes || null)
         // A fresh estimate closes the fix box.
@@ -676,18 +726,21 @@ export function NutritionForm({ ctx }: FormProps) {
     void analyze(photo)
   }, [ctx.mealPhoto, analyze])
 
-  function pick(name: string) {
-    const r = recent.find((x) => x.food_name === name)
-    if (!r) return
-    setFood(r.food_name)
-    setCalories(r.calories != null ? String(Math.round(r.calories)) : "")
-    setProtein(r.protein != null ? String(r.protein) : "")
-    setCarbs(r.carbs != null ? String(r.carbs) : "")
-    setFat(r.fat != null ? String(r.fat) : "")
-    setFiber("")
+  /** From the arrow picker: a usual meal, or null to clear it again. */
+  function pickUsual(name: UsualMeal | null) {
+    const r: Macros | null | undefined = name ? (recent.find((x) => x.food_name === name) ?? USUAL_MEALS[name]) : undefined
+    const text = (n: number | null | undefined) => (n != null ? String(n) : "")
+    setFood(name ?? "")
+    setCalories(r?.calories != null ? String(Math.round(r.calories)) : "")
+    setProtein(text(r?.protein))
+    setCarbs(text(r?.carbs))
+    setFat(text(r?.fat))
+    setFiber(text(r?.fiber))
+    setSugar(text(r?.sugar))
     setPortion(null)
     setAiNote(null)
   }
+
 
   function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -705,6 +758,9 @@ export function NutritionForm({ ctx }: FormProps) {
         carbs: toNumber(carbs),
         fat: toNumber(fat),
         fiber: toNumber(fiber),
+        // Only sent when there is one, so meals still save before the
+        // sugar column has been added.
+        ...(toNumber(sugar) !== null ? { sugar: toNumber(sugar) } : {}),
         portion_size: portion,
         notes: aiNote,
       })
@@ -730,7 +786,7 @@ export function NutritionForm({ ctx }: FormProps) {
         type="button"
         onClick={() => retakeInput.current?.click()}
         disabled={analyzing}
-        className="relative flex min-h-14 w-full cursor-pointer items-center gap-3 overflow-hidden rounded-xl bg-neutral-100 p-2 text-left dark:bg-neutral-800"
+        className="relative flex min-h-14 w-full cursor-pointer items-center gap-3 overflow-hidden rounded-2xl bg-neutral-100 p-2 text-left dark:bg-white/[0.06]"
       >
         {preview ? (
           // eslint-disable-next-line @next/next/no-img-element -- local blob preview
@@ -763,7 +819,7 @@ export function NutritionForm({ ctx }: FormProps) {
             <button
               type="button"
               onClick={() => retakeInput.current?.click()}
-              className="flex h-9 cursor-pointer items-center gap-1.5 rounded-full bg-neutral-100 px-3 text-sm text-neutral-800 active:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-200 dark:active:bg-neutral-700"
+              className="flex h-9 cursor-pointer items-center gap-1.5 rounded-full bg-neutral-100 px-3 text-sm text-neutral-800 active:bg-neutral-200 dark:bg-white/[0.06] dark:text-neutral-200 dark:active:bg-white/10"
             >
               <Camera className="size-4" />
               Retake photo
@@ -776,7 +832,7 @@ export function NutritionForm({ ctx }: FormProps) {
                 "flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-3 text-sm",
                 fixOpen
                   ? "bg-[#318E63] text-white"
-                  : "bg-neutral-100 text-neutral-800 active:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-200 dark:active:bg-neutral-700"
+                  : "bg-neutral-100 text-neutral-800 active:bg-neutral-200 dark:bg-white/[0.06] dark:text-neutral-200 dark:active:bg-white/10"
               )}
             >
               <MessageSquareText className="size-4" />
@@ -784,13 +840,13 @@ export function NutritionForm({ ctx }: FormProps) {
             </button>
           </div>
           {fixOpen && (
-            <div className="flex flex-col gap-2 rounded-xl bg-neutral-100 p-3 dark:bg-neutral-800">
+            <div className="flex flex-col gap-2 rounded-2xl bg-neutral-100 p-3 dark:bg-white/[0.06]">
               <TextArea
                 value={correction}
                 onChange={(e) => setCorrection(e.target.value)}
                 rows={2}
                 placeholder="What's off? e.g. half portion, no rice, it's turkey not chicken"
-                className="min-h-20 bg-white dark:bg-neutral-900"
+                className="min-h-20 bg-white dark:bg-black/30"
               />
               <button
                 type="button"
@@ -809,22 +865,35 @@ export function NutritionForm({ ctx }: FormProps) {
           )}
         </div>
       )}
-      {!preview && <Recents items={recent.map((r) => ({ key: r.food_name, label: r.food_name }))} onPick={pick} />}
-      <Field label="Food" hint={portion ?? undefined}>
-        <TextInput value={food} onChange={(e) => setFood(e.target.value)} placeholder="Chicken burrito bowl" />
-      </Field>
-      <Choice options={MEALS.map((m) => ({ value: m, label: m[0].toUpperCase() + m.slice(1) }))} value={meal} onChange={setMeal} />
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Calories"><NumberInput value={calories} onChange={(e) => setCalories(e.target.value)} inputMode="numeric" placeholder="650" /></Field>
-        <Field label="Protein" hint="g"><NumberInput value={protein} onChange={(e) => setProtein(e.target.value)} placeholder="40" /></Field>
-        <Field label="Carbs" hint="g"><NumberInput value={carbs} onChange={(e) => setCarbs(e.target.value)} placeholder="60" /></Field>
-        <Field label="Fat" hint="g"><NumberInput value={fat} onChange={(e) => setFat(e.target.value)} placeholder="20" /></Field>
-        <Field label="Fiber" hint="g"><NumberInput value={fiber} onChange={(e) => setFiber(e.target.value)} placeholder="8" /></Field>
+      {!preview && (
+        <Stepper
+          placeholder="Usual meals"
+          options={USUAL_NAMES.map((m) => ({ value: m, label: m }))}
+          // Shows the meal while the name box still holds it; typing
+          // something else puts the picker back on "Usual meals".
+          value={(USUAL_NAMES as string[]).includes(food) ? (food as UsualMeal) : null}
+          onChange={pickUsual}
+        />
+      )}
+      <TextInput value={food} onChange={(e) => setFood(e.target.value)} placeholder="What did you eat?" aria-label="Food" />
+      {portion && <p className="-mt-2 px-1 text-[13px] text-neutral-500 dark:text-neutral-400">{portion}</p>}
+      <div className="flex gap-2">
+        <UnitInput unit="cal" value={calories} onChange={(e) => setCalories(e.target.value)} inputMode="numeric" aria-label="Calories" />
+        <UnitInput unit="g protein" value={protein} onChange={(e) => setProtein(e.target.value)} aria-label="Protein" className="[&_input]:pr-24" />
       </div>
-      {aiNote && <p className="text-sm text-neutral-500 dark:text-neutral-400">{aiNote}</p>}
-      <DateField value={date} onChange={setDate} />
+      <More label="Carbs, fat, fiber, sugar">
+        <div className="grid grid-cols-2 gap-2">
+          <UnitInput unit="g carbs" value={carbs} onChange={(e) => setCarbs(e.target.value)} aria-label="Carbs" className="[&_input]:pr-[4.5rem]" />
+          <UnitInput unit="g fat" value={fat} onChange={(e) => setFat(e.target.value)} aria-label="Fat" className="[&_input]:pr-14" />
+          <UnitInput unit="g fiber" value={fiber} onChange={(e) => setFiber(e.target.value)} aria-label="Fiber" className="[&_input]:pr-16" />
+          <UnitInput unit="g sugar" value={sugar} onChange={(e) => setSugar(e.target.value)} aria-label="Sugar" className="[&_input]:pr-[4.5rem]" />
+        </div>
+      </More>
+      {aiNote && <p className="px-1 text-[13px] text-neutral-500 dark:text-neutral-400">{aiNote}</p>}
       <ErrorText>{error}</ErrorText>
-      <SaveButton busy={busy} disabled={analyzing}>Save meal</SaveButton>
+      <Finish ctx={ctx} date={date} setDate={setDate} busy={busy} disabled={analyzing}>
+        Save
+      </Finish>
     </form>
   )
 }
@@ -926,24 +995,37 @@ export function SupplementForm({ ctx }: FormProps) {
     )
   }
 
+  const other = (
+    <div className="flex flex-col gap-3">
+      <TextInput value={name} onChange={(e) => setName(e.target.value)} placeholder="Supplement, e.g. Creatine" aria-label="Name" />
+      <NumberInput value={dose} onChange={(e) => setDose(e.target.value)} placeholder="Dose (optional)" aria-label="Dose" />
+      <Stepper placeholder="Unit" options={UNITS.map((u) => ({ value: u, label: u }))} value={unit} onChange={setUnit} />
+      <label className="flex min-h-11 items-center gap-3 px-1 text-sm text-neutral-600 dark:text-neutral-300">
+        <input type="checkbox" checked={saveToStack} onChange={(e) => setSaveToStack(e.target.checked)} className="size-5 accent-[#318E63]" />
+        Keep it in my stack
+      </label>
+      <SaveButton busy={busy} className="mt-0">Log it</SaveButton>
+    </div>
+  )
+
   return (
     <form onSubmit={submit} className="flex flex-col gap-4">
       {/* Due today first; ones scheduled for other days sit below, faded,
           but can still be logged. Tap a checked one to undo it. */}
       {[
-        { label: "Your stack · tap to log, tap again to undo", items: stack.filter((s) => supplementDue(prefs, s.id, ctx.today)), faded: false },
-        { label: "Not scheduled today", items: stack.filter((s) => !supplementDue(prefs, s.id, ctx.today)), faded: true },
+        { label: "Due today", items: stack.filter((s) => supplementDue(prefs, s.id, ctx.today)), faded: false },
+        { label: "Other days", items: stack.filter((s) => !supplementDue(prefs, s.id, ctx.today)), faded: true },
       ]
         .filter((g) => g.items.length > 0)
         .map((g) => (
+          // No heading: due-today comes first, the faded other-days list after.
           <div key={g.label} className="flex flex-col gap-1.5">
-            <span className="text-sm text-neutral-500 dark:text-neutral-400">{g.label}</span>
-            <ul className="overflow-hidden rounded-xl bg-neutral-100 dark:bg-neutral-800">
+            <ul className="overflow-hidden rounded-2xl bg-neutral-100 dark:bg-white/[0.06]">
               {g.items.map((s) => {
                 const taken = (takenToday.get(s.name)?.length ?? 0) > 0
                 const days = supplementSchedule(prefs, s.id)
                 return (
-                  <li key={s.id} className="border-t border-white first:border-t-0 dark:border-neutral-900">
+                  <li key={s.id} className="border-t border-white first:border-t-0 dark:border-black/40">
                     <button
                       type="button"
                       onClick={() => tapStack(s)}
@@ -965,20 +1047,13 @@ export function SupplementForm({ ctx }: FormProps) {
             </ul>
           </div>
         ))}
-      <span className="text-sm font-medium text-neutral-900 dark:text-neutral-100">{stack.length ? "Something else" : "Log a supplement"}</span>
-      <Field label="Name">
-        <TextInput value={name} onChange={(e) => setName(e.target.value)} placeholder="Creatine" />
-      </Field>
-      <Field label="Dose" hint="optional">
-        <NumberInput value={dose} onChange={(e) => setDose(e.target.value)} placeholder="5" />
-      </Field>
-      <Choice options={UNITS.map((u) => ({ value: u, label: u }))} value={unit} onChange={setUnit} />
-      <label className="flex min-h-11 items-center gap-3 text-[15px] text-neutral-900 dark:text-neutral-100">
-        <input type="checkbox" checked={saveToStack} onChange={(e) => setSaveToStack(e.target.checked)} className="size-5 accent-[#318E63]" />
-        Add to my stack for one-tap logging
-      </label>
+      {/* With a stack, logging is one tap above; a new one folds away. */}
+      {stack.length > 0 ? (
+        <More label="Something else">{other}</More>
+      ) : (
+        other
+      )}
       <ErrorText>{error}</ErrorText>
-      <SaveButton busy={busy}>Log it</SaveButton>
     </form>
   )
 }
@@ -1016,7 +1091,6 @@ export function NotesForm({ ctx }: FormProps) {
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-4">
-      <p className="text-sm text-neutral-500 dark:text-neutral-400">The same notes as the old dashboard&apos;s scratchpad.</p>
       <TextArea
         value={content ?? ""}
         onChange={(e) => setContent(e.target.value)}
@@ -1025,7 +1099,7 @@ export function NotesForm({ ctx }: FormProps) {
         className="min-h-60"
       />
       <ErrorText>{error}</ErrorText>
-      <SaveButton busy={busy} disabled={content === null}>Save notes</SaveButton>
+      <SaveButton busy={busy} disabled={content === null}>Save</SaveButton>
     </form>
   )
 }
@@ -1107,11 +1181,8 @@ export function TaskForm({ ctx }: FormProps) {
   return (
     <div className="flex flex-col gap-5">
       <form onSubmit={add} className="flex flex-col gap-4">
-        <Field label="Task">
-          <TextInput value={text} onChange={(e) => setText(e.target.value)} placeholder="Clean room" />
-        </Field>
-        <FieldGroup label="How often">
-          <Segmented
+        <TextInput value={text} onChange={(e) => setText(e.target.value)} placeholder="Add a task" aria-label="Task" />
+        <Segmented
             options={[
               { value: "once", label: "Once" },
               { value: "daily", label: "Every day" },
@@ -1120,7 +1191,6 @@ export function TaskForm({ ctx }: FormProps) {
             value={repeat}
             onChange={setRepeat}
           />
-        </FieldGroup>
         {repeat === "days" && (
           <div className="flex justify-between gap-1.5" role="group" aria-label="Days of the week">
             {WEEKDAY_LETTERS.map((letter, d) => (
@@ -1134,7 +1204,7 @@ export function TaskForm({ ctx }: FormProps) {
                   "flex size-11 cursor-pointer items-center justify-center rounded-full text-sm font-medium transition-colors",
                   days.includes(d)
                     ? "bg-[#318E63] text-white"
-                    : "bg-neutral-100 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300"
+                    : "bg-neutral-100 text-neutral-700 dark:bg-white/[0.06] dark:text-neutral-300"
                 )}
               >
                 {letter}
@@ -1142,21 +1212,16 @@ export function TaskForm({ ctx }: FormProps) {
             ))}
           </div>
         )}
-        {repeat !== "once" && (
-          <p className="-mt-1 text-sm text-neutral-500 dark:text-neutral-400">
-            Shows up in Daily Habits on Today{repeat === "days" && days.length ? ` · ${scheduleLabel(days)}` : " every day"}.
-          </p>
-        )}
         <ErrorText>{error}</ErrorText>
-        <SaveButton busy={saving}>{repeat === "once" ? "Add task" : "Add repeating task"}</SaveButton>
+        <SaveButton busy={saving}>Add</SaveButton>
       </form>
 
       {habits.length > 0 && (
         <div className="flex flex-col gap-1.5">
-          <span className="text-sm text-neutral-500 dark:text-neutral-400">Repeating</span>
-          <ul className="overflow-hidden rounded-xl bg-neutral-100 dark:bg-neutral-800">
+          <span className="px-1 text-[13px] text-neutral-500 dark:text-neutral-400">Repeating</span>
+          <ul className="overflow-hidden rounded-2xl bg-neutral-100 dark:bg-white/[0.06]">
             {habits.map((h) => (
-              <li key={h.id} className="flex min-h-12 items-center gap-3 border-t border-white px-4 first:border-t-0 dark:border-neutral-900">
+              <li key={h.id} className="flex min-h-12 items-center gap-3 border-t border-white px-4 first:border-t-0 dark:border-black/40">
                 <Repeat2 className="size-4 shrink-0 text-neutral-400" />
                 <span className="min-w-0 flex-1 truncate text-[15px] text-neutral-900 dark:text-neutral-100">{h.name}</span>
                 <span className="shrink-0 text-xs text-neutral-500 dark:text-neutral-400">{scheduleLabel(h.days)}</span>
@@ -1164,7 +1229,7 @@ export function TaskForm({ ctx }: FormProps) {
                   type="button"
                   onClick={() => removeHabit(h.id)}
                   aria-label={`Remove ${h.name}`}
-                  className="-mr-2 flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-neutral-400 active:bg-neutral-200 dark:active:bg-neutral-700"
+                  className="-mr-2 flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-neutral-400 active:bg-neutral-200 dark:active:bg-white/10"
                 >
                   <X className="size-4" />
                 </button>
@@ -1176,10 +1241,10 @@ export function TaskForm({ ctx }: FormProps) {
 
       {[...open, ...finished].length > 0 && (
         <div className="flex flex-col gap-1.5">
-          <span className="text-sm text-neutral-500 dark:text-neutral-400">To-do</span>
-          <ul className="overflow-hidden rounded-xl bg-neutral-100 dark:bg-neutral-800">
+          <span className="px-1 text-[13px] text-neutral-500 dark:text-neutral-400">To-do</span>
+          <ul className="overflow-hidden rounded-2xl bg-neutral-100 dark:bg-white/[0.06]">
             {[...open, ...finished].map((t) => (
-              <li key={t.id} className="border-t border-white first:border-t-0 dark:border-neutral-900">
+              <li key={t.id} className="border-t border-white first:border-t-0 dark:border-black/40">
                 <button type="button" onClick={() => toggle(t)} className="flex min-h-12 w-full cursor-pointer items-center gap-3 px-4 text-left">
                   <span className={cn("flex size-5 shrink-0 items-center justify-center rounded-full border-[1.5px]", t.done ? "border-[#318E63] bg-[#318E63] text-white" : "border-neutral-400 dark:border-neutral-600")}>
                     {t.done && <Check className="size-3" strokeWidth={3} />}

@@ -36,7 +36,7 @@ function ChartCard({
 }: {
   href: string
   title: string
-  subtitle: string
+  subtitle?: string
   footer?: string
   footerNote?: string
   trend?: "up" | "down"
@@ -47,7 +47,7 @@ function ChartCard({
     <Link href={href} className="flex flex-col gap-4 glass rounded-2xl p-5 transition-transform active:scale-[0.985]">
       <div>
         <h2 className="text-base font-semibold text-neutral-900 dark:text-neutral-100">{title}</h2>
-        <p className="text-sm text-neutral-500 dark:text-neutral-400">{subtitle}</p>
+        {subtitle && <p className="text-sm text-neutral-500 dark:text-neutral-400">{subtitle}</p>}
       </div>
       {children}
       {(footer || footerNote) && (
@@ -67,6 +67,11 @@ function ChartCard({
 
 /* ------------------------------------------------- Calories: radial text */
 
+// The calories ring's size; the protein ring is placed from these.
+const RING_BOX = 196
+const RING_OUTER = 92
+const RING_INNER = 70
+
 const caloriesConfig = {
   calories: { label: "Calories", color: "#F2B33D" },
 } satisfies ChartConfig
@@ -77,28 +82,34 @@ export function CaloriesRadial({
   goal,
   protein,
   proteinGoal,
+  macros,
 }: {
   href: string
   calories: number
   goal: number
   protein: number
   proteinGoal: number
+  /** Thin bars under the rings, in the same colors as on Trends. */
+  macros: Macro[]
 }) {
   const safeGoal = Math.max(goal, 1)
   // The ring fills to the goal and stops; the number in the middle is real.
   const data = [{ name: "calories", value: Math.min(calories, safeGoal), fill: "var(--color-calories)" }]
-  const left = goal - calories
 
   return (
     <ChartCard
       href={href}
-      title="Calories"
-      subtitle="Today"
-      footer={left >= 0 ? `${left.toLocaleString()} left of ${goal.toLocaleString()}` : `${Math.abs(left).toLocaleString()} over your ${goal.toLocaleString()} goal`}
-      footerNote={`${protein}g of ${proteinGoal}g protein`}
+      title="Macros"
     >
-      <ChartContainer config={caloriesConfig} className="mx-auto aspect-square h-[220px]">
-        <RadialBarChart data={data} startAngle={90} endAngle={-270} innerRadius={80} outerRadius={104}>
+      {/* Pushed down off the title, with room under it too. */}
+      <div style={{ position: "relative", marginTop: 16, marginBottom: 12 }}>
+      <ProteinRing protein={protein} goal={proteinGoal} />
+      <ChartContainer
+        config={caloriesConfig}
+        className="mx-auto aspect-square"
+        style={{ height: RING_BOX, width: RING_BOX, aspectRatio: "1 / 1" }}
+      >
+        <RadialBarChart data={data} startAngle={90} endAngle={-270} innerRadius={RING_INNER} outerRadius={RING_OUTER}>
           <PolarAngleAxis type="number" domain={[0, safeGoal]} tick={false} axisLine={false} />
           <RadialBar dataKey="value" background cornerRadius={12} />
           <PolarRadiusAxis tick={false} tickLine={false} axisLine={false}>
@@ -121,7 +132,101 @@ export function CaloriesRadial({
           </PolarRadiusAxis>
         </RadialBarChart>
       </ChartContainer>
+      </div>
+      <MacroBars macros={macros} />
     </ChartCard>
+  )
+}
+
+type Macro = { label: string; grams: number; goal: number; color: string }
+
+/**
+ * Carbs, fat and fiber as three thin bars: name on the left, "120 / 350g"
+ * on the right, a hairline track that fills to the goal and stops.
+ * Inline styles, like the protein ring, so an old stylesheet can't break it.
+ */
+function MacroBars({ macros }: { macros: Macro[] }) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 4 }}>
+      {macros.map((m) => (
+        <div key={m.label} style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, lineHeight: 1 }}>
+            <span style={{ color: "#a3a3a3" }}>{m.label}</span>
+            <span style={{ color: "#d4d4d4", fontVariantNumeric: "tabular-nums" }}>
+              {m.grams}
+              <span style={{ color: "#737373" }}> / {m.goal}g</span>
+            </span>
+          </div>
+          <div style={{ height: 3, borderRadius: 999, background: "rgb(255 255 255 / 0.07)", overflow: "hidden" }}>
+            <div
+              style={{
+                height: "100%",
+                width: `${Math.min(m.grams / Math.max(m.goal, 1), 1) * 100}%`,
+                borderRadius: 999,
+                background: m.color,
+                transition: "width 600ms ease",
+              }}
+            />
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/**
+ * The small blue ring up by the calories ring's top right: protein so far
+ * against the goal. Fills to the goal and stops, like the calories ring.
+ */
+function ProteinRing({ protein, goal }: { protein: number; goal: number }) {
+  const size = 58
+  const stroke = 5
+  // Tucked against the big ring's top right, on its 45° diagonal: out from
+  // its center by its outer radius, a 6px gap, and this ring's radius.
+  const reach = (RING_OUTER + 6 + size / 2) * Math.SQRT1_2
+  const r = (size - stroke) / 2
+  const length = 2 * Math.PI * r
+  const share = Math.min(protein / Math.max(goal, 1), 1)
+  return (
+    // Laid out with inline styles so it can't fall apart if the phone is
+    // served an older stylesheet.
+    <div
+      style={{ position: "absolute", top: RING_BOX / 2 - reach - size / 2, left: `calc(50% + ${reach - size / 2}px)`, zIndex: 10, width: size, height: size }}
+      role="img"
+      aria-label={`${Math.round(protein)} of ${goal} grams of protein`}
+    >
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} style={{ transform: "rotate(-90deg)" }}>
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgb(255 255 255 / 0.07)" strokeWidth={stroke} />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          fill="none"
+          stroke="#4F7CF0"
+          strokeWidth={stroke}
+          strokeLinecap="round"
+          strokeDasharray={length}
+          strokeDashoffset={length * (1 - share)}
+          style={{ transition: "stroke-dashoffset 600ms ease" }}
+        />
+      </svg>
+      <div
+        style={{
+          position: "absolute",
+          inset: 0,
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
+          lineHeight: 1,
+        }}
+      >
+        <span style={{ fontSize: 12, fontWeight: 600, fontVariantNumeric: "tabular-nums", color: "#f5f5f5" }}>
+          {Math.round(protein)}g
+        </span>
+        <span style={{ marginTop: 1, fontSize: 8, color: "#a3a3a3" }}>Protein</span>
+      </div>
+    </div>
   )
 }
 

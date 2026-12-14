@@ -2,7 +2,7 @@ import { cookies } from "next/headers"
 
 import { TodayHeader } from "@/components/app/today-header"
 import { TodayOverview, type TodayData } from "@/components/app/today-overview"
-import { DEFAULT_NUTRITION_GOALS, toDateKey } from "@/lib/stats"
+import { DEFAULT_NUTRITION_GOALS, DEFAULT_SUGAR_GOAL, toDateKey } from "@/lib/stats"
 import { createClient } from "@/lib/supabase/server"
 
 export default async function TodayPage() {
@@ -35,7 +35,8 @@ export default async function TodayPage() {
     await Promise.all([
       supabase
         .from("nutrition")
-        .select("id, date, meal_type, food_name, calories, protein")
+        // "*" so Today still loads before the sugar column exists.
+        .select("*")
         .eq("user_id", user.id)
         .eq("workspace", workspace)
         .gte("date", sinceKey),
@@ -87,7 +88,8 @@ export default async function TodayPage() {
         .limit(7),
       supabase
         .from("user_settings")
-        .select("calorie_goal, protein_goal")
+        // "*" so a missing goal column can't fail the whole row (as on Trends).
+        .select("*")
         .eq("user_id", user.id)
         .maybeSingle(),
       // For "Up next" on the slot program (empty until its SQL is run).
@@ -116,6 +118,10 @@ export default async function TodayPage() {
     goals: {
       calories: settings.data?.calorie_goal ?? DEFAULT_NUTRITION_GOALS.calories,
       protein: settings.data?.protein_goal ?? DEFAULT_NUTRITION_GOALS.protein,
+      carbs: settings.data?.carb_goal ?? DEFAULT_NUTRITION_GOALS.carbs,
+      fat: settings.data?.fat_goal ?? DEFAULT_NUTRITION_GOALS.fat,
+      fiber: settings.data?.fiber_goal ?? DEFAULT_NUTRITION_GOALS.fiber,
+      sugar: settings.data?.sugar_goal ?? DEFAULT_SUGAR_GOAL,
     },
   }
 

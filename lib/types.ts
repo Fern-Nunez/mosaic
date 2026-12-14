@@ -61,6 +61,8 @@ export type NutritionRow = {
   carbs: number | null
   fat: number | null
   fiber: number | null
+  /** Grams of sugar (needs the 20261214_sugar migration). */
+  sugar?: number | null
   portion_size: string | null
   restaurant: string | null
   notes: string | null

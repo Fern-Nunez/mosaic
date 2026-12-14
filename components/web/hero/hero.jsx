@@ -27,7 +27,7 @@ export default function Hero() {
           <p>Every expense, workout, calorie, journal entry, habit, project, and goal — all connected in one place.</p>
         </div>
         <div className="buttonContainer">
-          <Link href={"/dashboard"}>
+          <Link href={"/app"}>
             <HPButton/>
           </Link>
         </div>

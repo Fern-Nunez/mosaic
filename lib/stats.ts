@@ -275,6 +275,13 @@ export const DEFAULT_NUTRITION_GOALS: NutritionGoals = {
   fiber: 30,
 }
 
+/**
+ * Daily sugar limit in grams (about the AHA's upper limit for men), used
+ * until one is saved in Nutrition settings. Kept apart from
+ * DEFAULT_NUTRITION_GOALS, which the older dashboard iterates over.
+ */
+export const DEFAULT_SUGAR_GOAL = 50
+
 export function dailyNutrition(rows: NutritionRow[], days = 14): DailyNutrition[] {
   const keys = lastNDayKeys(days)
   const byKey = new Map<string, DailyNutrition>(

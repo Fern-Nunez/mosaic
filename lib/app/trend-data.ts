@@ -6,7 +6,7 @@ import type { SupabaseClient } from "@supabase/supabase-js"
 import type { TxType } from "@/lib/app/money"
 import { readPrefs, type AppPrefs } from "@/lib/app/prefs"
 import type { CardioActivity } from "@/lib/app/workouts"
-import { DEFAULT_NUTRITION_GOALS } from "@/lib/stats"
+import { DEFAULT_NUTRITION_GOALS, DEFAULT_SUGAR_GOAL } from "@/lib/stats"
 import { dateKey, earliestNeeded, shiftKey, type RangeId } from "@/lib/app/dates"
 
 export const TREND_CATEGORIES = [
@@ -45,7 +45,7 @@ export type TrendData = {
   stack: { id: string; name: string; dose: number | null; unit: string | null; timing: string | null }[]
   /** False when the supplements migration hasn't been run yet. */
   supplementsReady: boolean
-  goals: { calories: number; protein: number; carbs: number; fat: number; fiber: number }
+  goals: { calories: number; protein: number; carbs: number; fat: number; fiber: number; sugar: number }
   /** How generous the meal-photo estimate is ("low" | "middle" | "high"). */
   estimateLevel: string
   /** Category settings from the gear menu. */
@@ -168,6 +168,7 @@ export async function loadTrendData(
     carb_goal?: number | null
     fat_goal?: number | null
     fiber_goal?: number | null
+    sugar_goal?: number | null
     estimate_level?: string | null
     app_prefs?: unknown
   }
@@ -204,6 +205,7 @@ export async function loadTrendData(
       carbs: goals.carb_goal ?? DEFAULT_NUTRITION_GOALS.carbs,
       fat: goals.fat_goal ?? DEFAULT_NUTRITION_GOALS.fat,
       fiber: goals.fiber_goal ?? DEFAULT_NUTRITION_GOALS.fiber,
+      sugar: goals.sugar_goal ?? DEFAULT_SUGAR_GOAL,
     },
     estimateLevel: goals.estimate_level ?? "low",
     prefs: readPrefs(goals.app_prefs),
