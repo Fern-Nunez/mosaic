@@ -11,6 +11,7 @@ import {
 } from "lucide-react"
 
 import { LogSheet } from "@/components/app/log/log-sheet"
+import { OPEN_LOGGER_EVENT } from "@/components/app/quick-actions"
 import { usePrefs } from "@/components/app/prefs-context"
 import { QUICK_ACTIONS, type LoggerId } from "@/components/app/quick-actions"
 import type { SectionId } from "@/lib/app/prefs"
@@ -99,6 +100,13 @@ export function TabBar({ userId }: { userId: string }) {
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
   }, [menuOpen])
+
+  // Today's "Up next" card opens the workout logger through this event.
+  React.useEffect(() => {
+    const onOpen = (event: Event) => setLogger((event as CustomEvent<LoggerId>).detail)
+    window.addEventListener(OPEN_LOGGER_EVENT, onOpen)
+    return () => window.removeEventListener(OPEN_LOGGER_EVENT, onOpen)
+  }, [])
 
   function openLogger(id: LoggerId) {
     setMenuOpen(false)

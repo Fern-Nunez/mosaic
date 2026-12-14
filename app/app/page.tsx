@@ -31,7 +31,7 @@ export default async function TodayPage() {
   monthStart.setDate(1)
   const monthStartKey = toDateKey(monthStart)
 
-  const [nutrition, transactions, gym, runs, cardio, sleep, journal, weight, settings] =
+  const [nutrition, transactions, gym, runs, cardio, sleep, journal, weight, settings, slotLogs] =
     await Promise.all([
       supabase
         .from("nutrition")
@@ -90,6 +90,15 @@ export default async function TodayPage() {
         .select("calorie_goal, protein_goal")
         .eq("user_id", user.id)
         .maybeSingle(),
+      // For "Up next" on the slot program (empty until its SQL is run).
+      supabase
+        .from("workout_slot_logs")
+        .select("date, slot, status, created_at, program")
+        .eq("user_id", user.id)
+        .eq("workspace", workspace)
+        .order("date", { ascending: false })
+        .order("created_at", { ascending: false })
+        .limit(10),
     ])
 
   // Missing tables (migration not run) just come back empty.
@@ -103,6 +112,7 @@ export default async function TodayPage() {
     journal: (journal.data ?? []) as TodayData["journal"],
     // Oldest first, for the chart.
     weights: ((weight.data ?? []) as TodayData["weights"]).slice().reverse(),
+    slotLogs: (slotLogs.data ?? []) as TodayData["slotLogs"],
     goals: {
       calories: settings.data?.calorie_goal ?? DEFAULT_NUTRITION_GOALS.calories,
       protein: settings.data?.protein_goal ?? DEFAULT_NUTRITION_GOALS.protein,

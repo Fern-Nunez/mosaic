@@ -11,6 +11,7 @@ import { OpenAIKeySetting } from "@/components/app/openai-key-setting"
 import { NameSetting } from "@/components/app/name-setting"
 import { PhoneSetting } from "@/components/app/phone-setting"
 import { SectionToggles } from "@/components/app/section-toggles"
+import { TrainingProgramSetting } from "@/components/app/training-program-setting"
 import { createClient } from "@/lib/supabase/server"
 
 const row =
@@ -35,6 +36,7 @@ export default async function MorePage() {
           {user && <NameSetting initial={String(user.user_metadata?.full_name ?? user.user_metadata?.first_name ?? user.user_metadata?.name ?? "")} />}
           {user && <PhoneSetting userId={user.id} />}
           <OpenAIKeySetting />
+          <TrainingProgramSetting />
         </div>
       </section>
 

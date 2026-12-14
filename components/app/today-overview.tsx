@@ -17,7 +17,10 @@ import {
 import { usePrefs } from "@/components/app/prefs-context"
 import { CaloriesRadial, MoneyBars, WeightLine } from "@/components/app/today-charts"
 import { useHabits } from "@/components/dashboard/habits-context"
+import { OPEN_LOGGER_EVENT } from "@/components/app/quick-actions"
 import { planLabel, workoutPlan, type SectionId } from "@/lib/app/prefs"
+import { getProgram, slotLabel, type Program } from "@/lib/app/program"
+import { doneToday, nextSlot, type SlotLog } from "@/lib/app/slots"
 import { incomeTotal, isMoneyIn, netSpent, TX_LABEL } from "@/lib/app/money"
 import { CARDIO, type CardioActivity } from "@/lib/app/workouts"
 import { completedOn, dateKey, isDueOn, scheduleLabel } from "@/lib/habits"
@@ -43,6 +46,8 @@ export type TodayData = {
   /** Up to 7 most recent weigh-ins, oldest first. */
   weights: Pick<WeightRow, "id" | "date" | "weight" | "unit">[]
   goals: { calories: number; protein: number }
+  /** Latest slot-program logs, newest first. */
+  slotLogs: (SlotLog & { program: string })[]
 }
 
 // One color per category, used the same way everywhere.
@@ -215,12 +220,40 @@ function StatCard({
   )
 }
 
+/* -------------------------------------------------------------- Up next */
+
+function UpNextCard({ program, logs, today }: { program: Program; logs: SlotLog[]; today: string }) {
+  const next = nextSlot(program, logs)
+  const done = doneToday(program, logs, today)
+  return (
+    <button
+      type="button"
+      onClick={() => window.dispatchEvent(new CustomEvent(OPEN_LOGGER_EVENT, { detail: "workout" }))}
+      className="glass flex w-full cursor-pointer items-center gap-3 rounded-2xl p-4 text-left transition-transform active:scale-[0.985]"
+    >
+      <IconChip icon={done ? Check : Dumbbell} color={COLORS.gym} />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="text-sm text-neutral-500 dark:text-neutral-400">
+          {done ? `${slotLabel(done)} done · next time` : "Up next"}
+        </span>
+        <span className="truncate text-[17px] font-medium text-neutral-900 dark:text-neutral-100">{slotLabel(next)}</span>
+        <span className="text-xs text-neutral-500 dark:text-neutral-400">
+          {next.focus}
+          {next.minutes ? ` · ${next.minutes}` : ""}
+        </span>
+      </span>
+      {!done && <span className="chip shrink-0 rounded-full px-3 py-1.5 text-sm">Start</span>}
+    </button>
+  )
+}
+
 /* ------------------------------------------------------------------ Page */
 
 export function TodayOverview({ data }: { data: TodayData }) {
   const today = React.useSyncExternalStore(subscribe, getToday, getServerToday)
   const { prefs } = usePrefs()
   const on = (id: SectionId) => !prefs.hiddenSections?.includes(id)
+  const program = getProgram(prefs.trainingProgram)
 
   // Before the phone's date is known, hold the space so nothing jumps.
   if (today === null) {
@@ -377,6 +410,10 @@ export function TodayOverview({ data }: { data: TodayData }) {
 
   return (
     <div className="flex flex-col gap-4">
+      {on("workout") && program && (
+        <UpNextCard program={program} logs={data.slotLogs.filter((l) => l.program === program.id)} today={today} />
+      )}
+
       {on("habits") && <HabitsCard today={today} />}
 
       {on("nutrition") && (

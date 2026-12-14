@@ -17,10 +17,12 @@ import {
   TextInput,
   toNumber,
 } from "@/components/app/log/fields"
+import { SlotForm } from "@/components/app/log/slot-form"
 import { useHabits } from "@/components/dashboard/habits-context"
 import { usePrefs } from "@/components/app/prefs-context"
 import { TX_LABEL, type TxType } from "@/lib/app/money"
 import { supplementDue, supplementSchedule } from "@/lib/app/prefs"
+import { getProgram } from "@/lib/app/program"
 import { CARDIO, type CardioActivity } from "@/lib/app/workouts"
 import { scheduleLabel, WEEKDAY_SHORT } from "@/lib/habits"
 import { cn } from "@/lib/utils"
@@ -210,7 +212,16 @@ export function MoneyForm({ ctx, existing }: FormProps & { existing?: EditableTr
 
 type LiftRow = { exercise: string; sets: number | null; reps: number | null; weight: number | null; unit: string | null }
 
+/** Opens on the next program slot when one is set in Extras; else the free logger. */
 export function WorkoutForm({ ctx }: FormProps) {
+  const { prefs } = usePrefs()
+  const program = getProgram(prefs.trainingProgram)
+  const [free, setFree] = React.useState(!program)
+  if (program && !free) return <SlotForm ctx={ctx} program={program} onOther={() => setFree(true)} />
+  return <FreeWorkoutForm ctx={ctx} onProgram={program ? () => setFree(false) : undefined} />
+}
+
+function FreeWorkoutForm({ ctx, onProgram }: FormProps & { onProgram?: () => void }) {
   const [mode, setMode] = React.useState<"lift" | "run" | CardioActivity>("lift")
   const [exercise, setExercise] = React.useState("")
   const [sets, setSets] = React.useState("3")
@@ -315,6 +326,11 @@ export function WorkoutForm({ ctx }: FormProps) {
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-4">
+      {onProgram && (
+        <button type="button" onClick={onProgram} className="cursor-pointer self-start text-sm text-[#318E63]">
+          ← Back to your program
+        </button>
+      )}
       <Segmented
         options={[
           { value: "lift", label: "Lift" },

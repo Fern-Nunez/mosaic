@@ -30,6 +30,8 @@ export type AppPrefs = {
   workoutDaysPerWeek?: number | null
   /** What you plan to do each weekday. Index 0 is Sunday; [] is a rest day. */
   workoutPlan?: WorkoutKind[][] | null
+  /** Slot-based training program id (lib/app/program.ts). Replaces the weekday plan when set. */
+  trainingProgram?: string | null
   /** Goal body weight, in your usual unit. */
   weightGoal?: number | null
   /** Hours of sleep you aim for each night. */

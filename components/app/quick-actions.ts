@@ -22,6 +22,9 @@ export type LoggerId =
   | "supplement"
   | "task"
 
+/** window event (detail: LoggerId) that opens a logger sheet from anywhere in /app. */
+export const OPEN_LOGGER_EVENT = "mosaic:open-logger"
+
 export type QuickAction = {
   id: LoggerId
   label: string
