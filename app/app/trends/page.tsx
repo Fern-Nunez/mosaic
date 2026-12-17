@@ -32,7 +32,7 @@ export default async function TrendsPage({
       <h1 className={`pt-4 ${PAGE_TITLE}`}>
         How things are trending.
       </h1>
-      <TrendsOverview data={data} logs={logs} workspace={workspace} range={range} />
+      <TrendsOverview data={data} logs={logs} range={range} />
     </div>
   )
 }

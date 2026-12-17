@@ -6,7 +6,6 @@ import { ChevronRight } from "lucide-react"
 import { Medal } from "@/components/app/medal"
 import { CATEGORY_META } from "@/components/app/trends/meta"
 import { usePrefs } from "@/components/app/prefs-context"
-import { RecapCards } from "@/components/app/recap"
 import { RangePicker } from "@/components/app/trends/range-picker"
 import { CalorieBars, HabitBars, MoneyPace, MoodDots, SupplementStrip, WeightMini, WorkoutStrip } from "@/components/app/trends/mini-charts"
 import { SleepNights } from "@/components/app/trends/sleep-nights"
@@ -37,12 +36,10 @@ const MINI: Partial<Record<TrendCategory, (p: MiniProps) => React.ReactNode>> = 
 export function TrendsOverview({
   data,
   logs,
-  workspace,
   range,
 }: {
   data: TrendData
   logs: MosaicLogs
-  workspace: string
   range: Range
 }) {
   const today = useToday()
@@ -109,8 +106,6 @@ export function TrendsOverview({
           )
         })
       )}
-      {/* The last finished week and month, any day. */}
-      {today && <RecapCards today={today} logs={logs} workspace={workspace} />}
     </div>
   )
 }
