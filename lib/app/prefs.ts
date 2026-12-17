@@ -26,6 +26,14 @@ export type SectionId =
 export type AppPrefs = {
   /** Monthly spending budget in dollars. */
   moneyBudget?: number | null
+  /** "auto" = synced from connected banks through Plaid. Missing = manual. */
+  moneyMode?: "manual" | "auto"
+  /** Picture picked for each card, by account id (lib/app/card-art.ts). "none" = Mosaic's own colored card. */
+  cardArt?: Record<string, string>
+  /** Accounts left out of the Money page's cards, by id. Their transactions still count. */
+  hiddenAccounts?: string[]
+  /** Repeat charges you said aren't subscriptions (ids from lib/app/subscriptions.ts). */
+  dismissedSubscriptions?: string[]
   /** Old weekly goal (1–7). The workout plan replaces it once one is saved. */
   workoutDaysPerWeek?: number | null
   /** What you plan to do each weekday. Index 0 is Sunday; [] is a rest day. */
@@ -40,6 +48,8 @@ export type AppPrefs = {
   journalHideText?: boolean
   /** Sections turned off in More. */
   hiddenSections?: SectionId[]
+  /** When each section was off ("to" is the day it came back; null = still off). For the monthly picture. */
+  sectionOffDays?: Partial<Record<SectionId, { from: string; to: string | null }[]>>
   /**
    * Weekdays each supplement is taken, by supplement id (0 = Sunday).
    * Missing or all 7 = every day.

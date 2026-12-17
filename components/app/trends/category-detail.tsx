@@ -18,6 +18,7 @@ import {
   PointLine,
   StatGrid,
 } from "@/components/app/trends/detail-parts"
+import { SubscriptionSuggestions } from "@/components/app/trends/subscription-suggestions"
 import { TransactionEditor } from "@/components/app/trends/transaction-editor"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { useToday } from "@/components/app/use-today"
@@ -39,6 +40,7 @@ import {
   type HabitsInput,
   type Window,
 } from "@/lib/app/metrics"
+import type { SubscriptionSuggestion } from "@/lib/app/subscriptions"
 import type { TrendCategory, TrendData } from "@/lib/app/trend-data"
 import { isDueOn, scheduleLabel } from "@/lib/habits"
 import { DEFAULT_SLEEP_GOAL, planLabel, weeklyWorkoutGoal, workoutPlan, type WorkoutKind, supplementSchedule } from "@/lib/app/prefs"
@@ -50,11 +52,14 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 export function CategoryDetail({
   category,
   data,
+  suggestions,
   range,
   keep,
 }: {
   category: TrendCategory
   data: TrendData
+  /** Repeat bank charges to offer as subscriptions. Money only. */
+  suggestions: SubscriptionSuggestion[]
   range: Range
   /** Extra query kept when switching range (e.g. "from=today" for the back link). */
   keep?: string
@@ -89,7 +94,7 @@ export function CategoryDetail({
             <p className="text-3xl font-medium tracking-tight tabular-nums text-neutral-900 dark:text-neutral-100">
               {s.value}
             </p>
-            <p className="text-sm text-neutral-500 dark:text-neutral-400">{s.sub}</p>
+            <p className="text-sm text-neutral-500 dark:text-neutral-400">{s.extra ? `${s.sub} · ${s.extra}` : s.sub}</p>
           </div>
           {s.side && (
             <div className="shrink-0 text-left">
@@ -102,7 +107,7 @@ export function CategoryDetail({
       </Panel>
       )}
 
-      {category === "money" && <MoneyDetail data={data} w={w} rangeLabel={rangeLabel} />}
+      {category === "money" && <MoneyDetail data={data} suggestions={suggestions} w={w} rangeLabel={rangeLabel} />}
       {category === "nutrition" && <NutritionDetail data={data} w={w} rangeLabel={rangeLabel} />}
       {category === "workout" && <WorkoutDetail data={data} w={w} rangeLabel={rangeLabel} />}
       {category === "weight" && <WeightDetail data={data} w={w} rangeLabel={rangeLabel} />}
@@ -136,7 +141,7 @@ const calendarMonths = (w: Window) =>
 
 /* ----------------------------------------------------------------- Money */
 
-function MoneyDetail({ data, w, rangeLabel }: DetailProps) {
+function MoneyDetail({ data, suggestions, w, rangeLabel }: DetailProps & { suggestions: SubscriptionSuggestion[] }) {
   const rows = data.transactions.filter(inWindow(w))
   // Paid-back money (Zelle etc.) lowers spending in its category; it isn't income.
   const income = incomeTotal(rows)
@@ -151,6 +156,8 @@ function MoneyDetail({ data, w, rangeLabel }: DetailProps) {
 
   return (
     <>
+      <AccountsPanel accounts={data.accounts} subscriptions={data.subscriptions} today={w.today} />
+      <SubscriptionSuggestions suggestions={suggestions} accounts={data.accounts} />
       <Panel title="Made vs. spent" subtitle={rangeLabel}>
         <IncomeRadial income={income} spent={spent} format={(v) => usd.format(v)} />
         {paidBack > 0 && (
@@ -172,7 +179,6 @@ function MoneyDetail({ data, w, rangeLabel }: DetailProps) {
           <BreakdownBars rows={categories} color="#EE6C4D" format={(v) => usd.format(v)} />
         </Panel>
       )}
-      <AccountsPanel accounts={data.accounts} subscriptions={data.subscriptions} today={w.today} />
       <TransactionList rows={rows} />
     </>
   )
@@ -225,7 +231,7 @@ function TransactionList({ rows }: { rows: TrendData["transactions"] }) {
                   </div>
                   <span
                     className={cn(
-                      "shrink-0 text-[15px] font-medium tabular-nums",
+                      "mr-2 shrink-0 text-[15px] font-medium tabular-nums",
                       isMoneyIn(t) ? "text-[#1F8A57] dark:text-[#5FD39A]" : "text-neutral-900 dark:text-neutral-100"
                     )}
                   >

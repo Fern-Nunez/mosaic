@@ -5,8 +5,11 @@ import { useRouter } from "next/navigation"
 import { Repeat2 } from "lucide-react"
 
 import { Choice, ErrorText, Field, FieldGroup, NumberInput, SaveButton, Segmented, TextInput, toNumber } from "@/components/app/log/fields"
+import { usePrefs } from "@/components/app/prefs-context"
 import { useWorkspace } from "@/components/dashboard/workspace-context"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
+import { savePrefs } from "@/lib/app/save-prefs"
+import { dismissalIds } from "@/lib/app/subscriptions"
 import type { TrendData } from "@/lib/app/trend-data"
 import { createClient } from "@/lib/supabase/client"
 import { cn } from "@/lib/utils"
@@ -89,6 +92,7 @@ function SubscriptionForm({
   const router = useRouter()
   const supabase = React.useMemo(() => createClient(), [])
   const { active } = useWorkspace()
+  const { prefs, userId } = usePrefs()
   const existing = target.mode === "edit" ? target.subscription : null
 
   const [name, setName] = React.useState(existing?.name ?? "")
@@ -134,7 +138,15 @@ function SubscriptionForm({
   function remove() {
     if (!existing) return
     if (!confirmDelete) return setConfirmDelete(true)
-    run(() => supabase.from("subscriptions").delete().eq("id", existing.id))
+    run(async () => {
+      const res = await supabase.from("subscriptions").delete().eq("id", existing.id)
+      // Its last charges are still there; don't offer it right back.
+      if (!res.error && prefs.moneyMode === "auto") {
+        const ids = dismissalIds(existing.bank_name ?? existing.name, existing.amount)
+        await savePrefs(userId, { dismissedSubscriptions: [...new Set([...(prefs.dismissedSubscriptions ?? []), ...ids])] })
+      }
+      return res
+    })
   }
 
   return (

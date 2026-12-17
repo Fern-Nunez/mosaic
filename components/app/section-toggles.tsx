@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation"
 import { usePrefs } from "@/components/app/prefs-context"
 import { CATEGORY_META } from "@/components/app/trends/meta"
 import { Switch } from "@/components/ui/switch"
+import { dateKey } from "@/lib/app/dates"
+import { switchSection } from "@/lib/app/mosaic"
 import type { SectionId } from "@/lib/app/prefs"
 import { savePrefs } from "@/lib/app/save-prefs"
 import { TREND_CATEGORIES } from "@/lib/app/trend-data"
@@ -18,6 +20,7 @@ export function SectionToggles() {
   const router = useRouter()
   const { prefs, ready, userId } = usePrefs()
   const [hidden, setHidden] = React.useState<SectionId[]>(prefs.hiddenSections ?? [])
+  const [offDays, setOffDays] = React.useState(prefs.sectionOffDays)
   const [error, setError] = React.useState<string | null>(null)
 
   async function toggle(id: SectionId, on: boolean) {
@@ -27,12 +30,14 @@ export function SectionToggles() {
     if (next.length >= TREND_CATEGORIES.length) return setError("Keep at least one section on.")
     setError(null)
     setHidden(next)
-    const err = await savePrefs(userId, { hiddenSections: next })
+    const days = switchSection({ ...prefs, hiddenSections: prev, sectionOffDays: offDays }, id, on, dateKey(new Date()))
+    const err = await savePrefs(userId, { hiddenSections: next, sectionOffDays: days })
     if (err) {
       setHidden(prev)
       setError(err)
       return
     }
+    setOffDays(days)
     router.refresh()
   }
 

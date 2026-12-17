@@ -9,9 +9,10 @@ import { WorkoutReminderSetting } from "@/components/app/workout-reminder-settin
 import { NotificationSetting } from "@/components/app/notification-setting"
 import { OpenAIKeySetting } from "@/components/app/openai-key-setting"
 import { NameSetting } from "@/components/app/name-setting"
+import { RecapTestRows } from "@/components/app/recap"
 import { PhoneSetting } from "@/components/app/phone-setting"
 import { SectionToggles } from "@/components/app/section-toggles"
-import { TrainingProgramSetting } from "@/components/app/training-program-setting"
+import { canUsePlaid } from "@/lib/plaid/access"
 import { createClient } from "@/lib/supabase/server"
 
 const row =
@@ -36,7 +37,6 @@ export default async function MorePage() {
           {user && <NameSetting initial={String(user.user_metadata?.full_name ?? user.user_metadata?.first_name ?? user.user_metadata?.name ?? "")} />}
           {user && <PhoneSetting userId={user.id} />}
           <OpenAIKeySetting />
-          <TrainingProgramSetting />
         </div>
       </section>
 
@@ -61,6 +61,17 @@ export default async function MorePage() {
           Off hides it from Today, Trends and the + menu. Your data stays.
         </p>
       </section>
+
+      {/* Only for the testers on the Plaid list (PLAID_ALLOWED_EMAILS). */}
+      {user && canUsePlaid(user) && (
+        <section className="flex flex-col gap-2">
+          <h2 className="px-1 text-sm font-medium text-neutral-500 dark:text-neutral-400">Testing</h2>
+          <div className="divide-y divide-neutral-200 glass overflow-hidden rounded-2xl dark:divide-white/10">
+            <RecapTestRows rowClassName={row} />
+          </div>
+          <p className="px-1 text-xs text-neutral-500 dark:text-neutral-400">Only you can see this.</p>
+        </section>
+      )}
 
       <div className="divide-y divide-neutral-200 glass overflow-hidden rounded-2xl dark:divide-white/10">
         <Link href="/change-password" className={row}>

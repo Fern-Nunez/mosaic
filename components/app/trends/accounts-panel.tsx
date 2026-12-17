@@ -1,12 +1,19 @@
 "use client"
 
 import * as React from "react"
-import { Nfc, Plus } from "lucide-react"
+import Image from "next/image"
+import { useRouter } from "next/navigation"
+import { ChevronDown, Nfc, Plus } from "lucide-react"
 
+import { usePlaid } from "@/components/app/plaid-provider"
+import { usePrefs } from "@/components/app/prefs-context"
+import { CardActions } from "@/components/app/trends/card-actions"
 import { Panel } from "@/components/app/trends/detail-parts"
 import { SubscriptionEditor, type SubscriptionTarget } from "@/components/app/trends/subscription-editor"
+import { artSrc, cardArt } from "@/lib/app/card-art"
 import { daysBetween, keyToDate } from "@/lib/app/dates"
 import { usd, usdCents } from "@/lib/app/metrics"
+import { savePrefs } from "@/lib/app/save-prefs"
 import type { TrendData } from "@/lib/app/trend-data"
 import { cn } from "@/lib/utils"
 
@@ -66,9 +73,27 @@ function inDays(n: number) {
 }
 
 /** Swipeable cards; under the one in view, when it's due and what's billed to it. */
-export function AccountsPanel({ accounts, subscriptions, today }: { accounts: Account[]; subscriptions: Subscription[]; today: string }) {
+export function AccountsPanel({ accounts: all, subscriptions, today }: { accounts: Account[]; subscriptions: Subscription[]; today: string }) {
   const [active, setActive] = React.useState(0)
   const [editing, setEditing] = React.useState<SubscriptionTarget | null>(null)
+  // The tapped card. It stays set while the screen fades out.
+  const [tapped, setTapped] = React.useState<{ account: Account; face: string[] } | null>(null)
+  const [actionsOpen, setActionsOpen] = React.useState(false)
+  // Pictures picked just now, shown before the save comes back around.
+  const { prefs, userId } = usePrefs()
+  const plaid = usePlaid()
+  const router = useRouter()
+  const [picked, setPicked] = React.useState<Record<string, string>>({})
+  const pictures = { ...prefs.cardArt, ...picked }
+  // Same for accounts hidden or shown just now.
+  const [hiddenNow, setHiddenNow] = React.useState<string[] | null>(null)
+  const [showHidden, setShowHidden] = React.useState(false)
+  const hidden = hiddenNow ?? prefs.hiddenAccounts ?? []
+  const accounts = all.filter((a) => !hidden.includes(a.id))
+  const hiddenAccounts = all.filter((a) => hidden.includes(a.id))
+  const [hideError, setHideError] = React.useState<string | null>(null)
+  // By place in the full list, so hiding one doesn't recolor the rest.
+  const faceOf = (a: Account) => FACES[all.indexOf(a) % FACES.length]
   const track = React.useRef<HTMLDivElement>(null)
 
   const onScroll = () => {
@@ -77,17 +102,101 @@ export function AccountsPanel({ accounts, subscriptions, today }: { accounts: Ac
     const step = (el.firstElementChild as HTMLElement).offsetWidth + 12
     setActive(Math.max(0, Math.min(accounts.length - 1, Math.round(el.scrollLeft / step))))
   }
+  async function pickArt(id: string, art: string): Promise<string | null> {
+    const before = picked
+    setPicked({ ...picked, [id]: art })
+    const err = await savePrefs(userId, { cardArt: { ...pictures, [id]: art } })
+    if (err) setPicked(before)
+    else router.refresh()
+    return err
+  }
+  async function saveHidden(next: string[]): Promise<string | null> {
+    const before = hiddenNow
+    setHiddenNow(next)
+    const err = await savePrefs(userId, { hiddenAccounts: next })
+    if (err) setHiddenNow(before)
+    else router.refresh()
+    return err
+  }
+  async function unhide(id: string) {
+    setHideError(await saveHidden(hidden.filter((h) => h !== id)))
+  }
   const goTo = (i: number) => {
     const card = track.current?.children[i] as HTMLElement | undefined
     card?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" })
   }
 
-  if (accounts.length === 0) {
+  if (all.length === 0) {
     return (
       <Panel title="Accounts">
         <p className="text-sm text-neutral-500 dark:text-neutral-400">
-          No cards or accounts yet. Add them from the old dashboard&apos;s Money page for now.
+          {plaid.available
+            ? "No cards or accounts yet. Connect them with Plaid from the settings button at the top right, or add them by hand on the old dashboard's Money page."
+            : "No cards or accounts yet. Add them on the old dashboard's Money page."}
         </p>
+      </Panel>
+    )
+  }
+
+  // Outside the early return below, so the screen can fade out after hiding the last card.
+  const actions = tapped && (
+    <CardActions
+      account={tapped.account}
+      subscriptionCount={subscriptions.filter((s) => s.account_id === tapped.account.id).length}
+      open={actionsOpen}
+      onClose={() => setActionsOpen(false)}
+      face={tapped.face}
+      art={cardArt(tapped.account, pictures[tapped.account.id])}
+      onPickArt={(art) => pickArt(tapped.account.id, art)}
+      onHide={() => saveHidden([...hidden, tapped.account.id])}
+    >
+      <CardFace account={tapped.account} face={tapped.face} art={cardArt(tapped.account, pictures[tapped.account.id])} onDark />
+    </CardActions>
+  )
+  const hiddenList = hiddenAccounts.length > 0 && (
+    <div>
+      <button
+        type="button"
+        aria-expanded={showHidden}
+        onClick={() => setShowHidden(!showHidden)}
+        className="-mx-2 flex min-h-11 w-[calc(100%+1rem)] cursor-pointer items-center justify-between rounded-xl px-2 text-sm text-neutral-500 dark:text-neutral-400"
+      >
+        {hiddenAccounts.length} hidden
+        <ChevronDown className={cn("size-4 transition-transform", showHidden && "rotate-180")} />
+      </button>
+      {showHidden && (
+        <ul>
+          {hiddenAccounts.map((a) => (
+            <li key={a.id} className="flex min-h-12 items-center gap-3 border-t border-black/[0.07] dark:border-white/[0.08]">
+              <p className="min-w-0 flex-1 truncate text-[15px] text-neutral-900 dark:text-neutral-100">
+                {a.name}
+                {a.last_four && <span className="text-neutral-500 dark:text-neutral-400"> ••{a.last_four}</span>}
+              </p>
+              <button
+                type="button"
+                aria-label={`Show ${a.name} again`}
+                onClick={() => unhide(a.id)}
+                className="chip h-9 shrink-0 cursor-pointer rounded-full px-4 text-sm text-neutral-700 transition-transform active:scale-[0.98] dark:text-neutral-300"
+              >
+                Show
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {hideError && (
+        <p role="alert" className="mt-1 text-sm text-[#E5534B]">
+          {hideError}
+        </p>
+      )}
+    </div>
+  )
+
+  if (accounts.length === 0) {
+    return (
+      <Panel title="Accounts">
+        {hiddenList}
+        {actions}
       </Panel>
     )
   }
@@ -99,19 +208,37 @@ export function AccountsPanel({ accounts, subscriptions, today }: { accounts: Ac
   const dueIn = due ? daysUntil(today, due) : null
   const isCredit = account.account_type === "credit_card"
   const used = isCredit && account.credit_limit ? account.credit_used / account.credit_limit : null
+  // Checking and savings have nothing due; show what's in them once a bank tells us.
+  const showBalance = !isCredit && account.current_balance !== null
 
   return (
-    <Panel title="Accounts" subtitle={accounts.length > 1 ? `${accounts.length} accounts · swipe to switch` : undefined}>
+    <Panel title="Accounts" subtitle={accounts.length > 1 ? `${accounts.length} accounts` : undefined}>
       {/* Bleeds to the panel edges so the next card peeks in. */}
       <div
         ref={track}
         onScroll={onScroll}
-        className="-mx-5 flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-px-5 px-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="-mx-5 flex items-start snap-x snap-mandatory gap-3 overflow-x-auto scroll-px-5 px-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
-        {accounts.map((a, i) => (
-          <CardFace key={a.id} account={a} face={FACES[i % FACES.length]} only={accounts.length === 1} />
+        {accounts.map((a) => (
+          <button
+            key={a.id}
+            type="button"
+            aria-label={`${a.name} options`}
+            onClick={() => {
+              setTapped({ account: a, face: faceOf(a) })
+              setActionsOpen(true)
+            }}
+            className={cn(
+              "shrink-0 cursor-pointer snap-center rounded-2xl text-left transition-transform active:scale-[0.98]",
+              accounts.length === 1 ? "w-full" : "w-[84%]"
+            )}
+          >
+            <CardFace account={a} face={faceOf(a)} art={cardArt(a, pictures[a.id])} />
+          </button>
         ))}
       </div>
+
+      {actions}
 
       {accounts.length > 1 && (
         <div className="-mt-1 flex justify-center gap-1.5">
@@ -134,8 +261,12 @@ export function AccountsPanel({ accounts, subscriptions, today }: { accounts: Ac
       {/* When it's due, and how much of the limit is used. */}
       <div className="grid grid-cols-2 gap-2">
         <div className="chip rounded-xl px-3 py-2.5">
-          <p className="text-xs text-neutral-500 dark:text-neutral-400">Payment due</p>
-          {due && dueIn !== null ? (
+          <p className="text-xs text-neutral-500 dark:text-neutral-400">{showBalance ? "Balance" : "Payment due"}</p>
+          {showBalance ? (
+            <p className="text-[15px] font-medium tabular-nums text-neutral-900 dark:text-neutral-100">
+              {usdCents.format(account.current_balance!)}
+            </p>
+          ) : due && dueIn !== null ? (
             <>
               <p className="text-[15px] font-medium text-neutral-900 dark:text-neutral-100">{short(due)}</p>
               <p className={cn("text-xs", dueIn <= DUE_SOON_DAYS ? "text-[#E5534B]" : "text-neutral-500 dark:text-neutral-400")}>
@@ -176,7 +307,7 @@ export function AccountsPanel({ accounts, subscriptions, today }: { accounts: Ac
 
       {/* Subscriptions billed to this card. */}
       <div>
-        <SubscriptionEditor target={editing} accounts={accounts} today={today} onClose={() => setEditing(null)} />
+        <SubscriptionEditor target={editing} accounts={all} today={today} onClose={() => setEditing(null)} />
         <div className="flex items-baseline justify-between gap-2">
           <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100">
             Subscriptions on this {isCredit || account.account_type === "debit" ? "card" : "account"}
@@ -221,26 +352,47 @@ export function AccountsPanel({ accounts, subscriptions, today }: { accounts: Ac
           Add subscription
         </button>
       </div>
+      {hiddenList}
     </Panel>
   )
 }
 
-/** A bank-card-shaped face: institution and type up top, name and last four below. */
-function CardFace({ account, face, only }: { account: Account; face: string[]; only: boolean }) {
+/**
+ * A bank-card-shaped face: institution and type up top, name and last four
+ * below. With a picture, the name and last four go under it instead.
+ */
+function CardFace({ account, face, art, onDark }: { account: Account; face: string[]; art: string | null; onDark?: boolean }) {
+  if (art) {
+    return (
+      <div>
+        <div className="relative aspect-[1.586] w-full overflow-hidden rounded-2xl shadow-[0_8px_20px_-8px_rgba(0,0,0,0.45)]">
+          <Image src={artSrc(art)} alt="" fill unoptimized draggable={false} className="object-cover" />
+        </div>
+        <div
+          className={cn(
+            "flex items-baseline justify-between gap-2 px-1 pt-5",
+            onDark ? "text-white" : "text-neutral-900 dark:text-neutral-100"
+          )}
+        >
+          <p className="min-w-0 truncate text-[15px] font-medium">{account.name}</p>
+          {account.last_four && <p className="shrink-0 font-mono text-sm tracking-widest opacity-70">•••• {account.last_four}</p>}
+        </div>
+      </div>
+    )
+  }
   const tappable = account.account_type === "credit_card" || account.account_type === "debit"
   return (
     <div
-      className={cn(
-        "relative aspect-[1.586] shrink-0 snap-center overflow-hidden rounded-2xl p-4 text-white shadow-[0_8px_20px_-8px_rgba(0,0,0,0.45)]",
-        only ? "w-full" : "w-[84%]"
-      )}
+      className="relative aspect-[1.586] w-full overflow-hidden rounded-2xl text-white shadow-[0_8px_20px_-8px_rgba(0,0,0,0.45)]"
       style={{ background: `linear-gradient(135deg, ${face[0]} 0%, ${face[1]} 100%)` }}
     >
       {/* Two soft diagonal bands for a bit of sheen. */}
       <span aria-hidden className="pointer-events-none absolute -right-10 -top-16 h-56 w-28 rotate-[30deg] bg-white/[0.07]" />
       <span aria-hidden className="pointer-events-none absolute right-12 -top-16 h-56 w-12 rotate-[30deg] bg-white/[0.05]" />
 
-      <div className="relative flex h-full flex-col justify-between">
+      {/* Pinned to the edges instead of h-full: iPhone Safari ignores the
+          card's padding there and cuts off the bottom row. */}
+      <div className="flex flex-col justify-between" style={{ position: "absolute", inset: 16 }}>
         <div className="flex items-start justify-between gap-2">
           <p className="truncate text-sm font-medium text-white/80">{account.institution || TYPE_LABEL[account.account_type] || "Account"}</p>
           <p className="shrink-0 text-xs font-semibold tracking-wider text-white/70 uppercase">{TYPE_LABEL[account.account_type] ?? ""}</p>

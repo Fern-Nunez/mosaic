@@ -2,6 +2,8 @@ import { cookies } from "next/headers"
 
 import { TodayHeader } from "@/components/app/today-header"
 import { TodayOverview, type TodayData } from "@/components/app/today-overview"
+import { catchUpSubscriptions } from "@/lib/app/catch-up"
+import { currentMonths, loadRecentLogs, mosaicArt } from "@/lib/app/mosaic-data"
 import { DEFAULT_NUTRITION_GOALS, DEFAULT_SUGAR_GOAL, toDateKey } from "@/lib/stats"
 import { createClient } from "@/lib/supabase/server"
 
@@ -31,7 +33,10 @@ export default async function TodayPage() {
   monthStart.setDate(1)
   const monthStartKey = toDateKey(monthStart)
 
-  const [nutrition, transactions, gym, runs, cardio, sleep, journal, weight, settings, slotLogs] =
+  const months = currentMonths()
+
+  await catchUpSubscriptions(supabase)
+  const [nutrition, transactions, gym, runs, cardio, sleep, journal, weight, settings, slotLogs, mosaicLogs] =
     await Promise.all([
       supabase
         .from("nutrition")
@@ -101,6 +106,7 @@ export default async function TodayPage() {
         .order("date", { ascending: false })
         .order("created_at", { ascending: false })
         .limit(10),
+      loadRecentLogs(supabase, user.id, workspace),
     ])
 
   // Missing tables (migration not run) just come back empty.
@@ -115,6 +121,7 @@ export default async function TodayPage() {
     // Oldest first, for the chart.
     weights: ((weight.data ?? []) as TodayData["weights"]).slice().reverse(),
     slotLogs: (slotLogs.data ?? []) as TodayData["slotLogs"],
+    mosaic: { art: mosaicArt(months.from, months.to), logs: mosaicLogs, workspace },
     goals: {
       calories: settings.data?.calorie_goal ?? DEFAULT_NUTRITION_GOALS.calories,
       protein: settings.data?.protein_goal ?? DEFAULT_NUTRITION_GOALS.protein,

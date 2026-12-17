@@ -13,6 +13,8 @@ import {
   Segmented,
   toNumber,
 } from "@/components/app/log/fields"
+import { usePlaid } from "@/components/app/plaid-provider"
+import { BankConnection } from "@/components/app/trends/bank-connection"
 import { CATEGORY_META } from "@/components/app/trends/meta"
 import { useHabits } from "@/components/dashboard/habits-context"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
@@ -129,9 +131,12 @@ const str = (v: number | null | undefined) => (v == null ? "" : String(v))
 /* --------------------------------------------------------------- forms */
 
 function MoneySettings({ data, userId, done }: FormProps) {
+  const plaid = usePlaid()
   const [budget, setBudget] = React.useState(str(data.prefs.moneyBudget))
   const { busy, error, setError, run } = useSubmit(done)
   return (
+    <>
+    {plaid.available && <BankConnection prefs={data.prefs} userId={userId} close={done} />}
     <form
       className="flex flex-col gap-4"
       onSubmit={(e) => {
@@ -154,6 +159,7 @@ function MoneySettings({ data, userId, done }: FormProps) {
       <ErrorText>{error}</ErrorText>
       <SaveButton busy={busy} />
     </form>
+    </>
   )
 }
 

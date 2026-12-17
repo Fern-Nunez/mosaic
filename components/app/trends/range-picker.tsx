@@ -30,16 +30,17 @@ export function RangePicker({ active, keep }: { active: RangeId; keep?: string }
 
   return (
     <div className="flex items-center justify-between border-b border-neutral-800 pb-3 dark:border-neutral-400">
-      <span className="text-base text-neutral-500 dark:text-neutral-400">Time Range</span>
+      <span className="text-[13px] text-neutral-700 dark:text-neutral-200">Time Range</span>
       <DropdownMenu>
+        {/* Fixed width: sized by its text, the left edge lands between pixels and can look cut off. */}
         <DropdownMenuTrigger
           render={
             <button
               type="button"
-              className="chip flex h-8 cursor-pointer items-center gap-1.5 rounded-full pr-2.5 pl-3.5 text-sm font-medium text-neutral-900 transition-transform active:scale-95 dark:text-neutral-100"
+              className="chip flex h-7 w-32 shrink-0 cursor-pointer items-center justify-between rounded-full pr-2.5 pl-3.5 text-[13px] font-medium text-neutral-900 transition-transform active:scale-95 dark:text-white"
             >
               {current.title}
-              <ChevronDown className="size-4 opacity-80" />
+              <ChevronDown className="size-3.5 opacity-80" />
             </button>
           }
         />

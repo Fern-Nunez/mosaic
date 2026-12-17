@@ -15,7 +15,9 @@ import {
 } from "lucide-react"
 
 import { celebrate } from "@/components/app/celebration"
+import { MosaicCard, type MosaicData } from "@/components/app/mosaic-card"
 import { usePrefs } from "@/components/app/prefs-context"
+import { RecapCards } from "@/components/app/recap"
 import { CaloriesRadial, WeightLine } from "@/components/app/today-charts"
 import { useHabits } from "@/components/dashboard/habits-context"
 import { OPEN_LOGGER_EVENT } from "@/components/app/quick-actions"
@@ -57,6 +59,8 @@ export type TodayData = {
   goals: { calories: number; protein: number; carbs: number; fat: number; fiber: number; sugar: number }
   /** Latest slot-program logs, newest first. */
   slotLogs: (SlotLog & { program: string })[]
+  /** The monthly picture. */
+  mosaic: MosaicData
 }
 
 // One color per category, used the same way everywhere.
@@ -402,11 +406,15 @@ export function TodayOverview({ data }: { data: TodayData }) {
         <UpNextCard program={program} logs={data.slotLogs.filter((l) => l.program === program.id)} today={today} />
       )}
 
+      <RecapCards today={today} logs={data.mosaic.logs} workspace={data.mosaic.workspace} freshOnly />
+
       {on("habits") && !habitsLow && (
         <div ref={habitsTop}>
           <HabitsCard today={today} onFinish={onHabitsFinish} onUndo={onHabitsUndo} />
         </div>
       )}
+
+      <MosaicCard data={data.mosaic} today={today} />
 
       {on("nutrition") && (
       <CaloriesRadial

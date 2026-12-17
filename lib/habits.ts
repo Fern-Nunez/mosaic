@@ -82,6 +82,8 @@ export type Habit = {
    * (Needs the habits.days column; older rows have none.)
    */
   days?: number[] | null
+  /** When it was added (ISO time). */
+  createdAt?: string | null
 }
 
 export const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]

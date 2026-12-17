@@ -1,12 +1,12 @@
 "use client"
 
 import * as React from "react"
-import { ArrowUpRight, BatteryMedium, Briefcase, ChartPie, ChevronLeft, CircleArrowUp, type LucideIcon } from "lucide-react"
+import { ArrowUpRight, BatteryMedium, Briefcase, ChevronLeft, CircleArrowUp, type LucideIcon } from "lucide-react"
 
 import { InsightChartView } from "@/components/app/insight-chart"
 import { dateKey } from "@/lib/app/dates"
 import type { InsightChart } from "@/lib/app/insight-metrics"
-import { PAGE_TITLE } from "@/lib/app/ui"
+import { COMPOSER_BOTTOM, INSIGHTS_WASH, PAGE_TITLE } from "@/lib/app/ui"
 import { cn } from "@/lib/utils"
 
 type Message = { role: "user" | "assistant"; content: string; chart?: InsightChart; error?: boolean }
@@ -14,7 +14,6 @@ type Message = { role: "user" | "assistant"; content: string; chart?: InsightCha
 const SUGGESTIONS: { icon: LucideIcon; text: string }[] = [
   { icon: Briefcase, text: "What do my best days have in common?" },
   { icon: BatteryMedium, text: "Am I happier on days I journal?" },
-  { icon: ChartPie, text: "Does sleep affect my spending?" },
 ]
 
 // Typed into the empty input, one after another. Different from the
@@ -132,9 +131,6 @@ function useKeyboard(active: boolean) {
 // is closed, which made this guess wrong.)
 const keyboardGuess = () => !window.visualViewport && window.matchMedia("(pointer: coarse)").matches
 
-// Sits just above the tab bar and its round + button (tab-bar.tsx BAR_BOTTOM + bar + gap).
-const COMPOSER_BOTTOM = "calc(max(24px, calc(env(safe-area-inset-bottom) + 8px)) + 110px)"
-
 /** The Insights tab: ask questions about everything you've logged. */
 export function InsightsChat() {
   const [messages, setMessages] = React.useState<Message[]>([])
@@ -225,10 +221,7 @@ export function InsightsChat() {
   return (
     <>
       {/* Full-screen wash behind everything (Figma: brand green fading to the page gray). */}
-      <div
-        aria-hidden
-        className="pointer-events-none fixed inset-0 bg-[linear-gradient(180deg,#318E63_0%,#8DBFA5_38%,#D2E3DA_68%,#EEF0EF_88%)] dark:bg-[linear-gradient(180deg,#1E5E41_0%,#163A2A_35%,#0F1A15_65%,#0B0B0C_90%)]"
-      />
+      <div aria-hidden className={INSIGHTS_WASH} />
 
       {(keyboardOpen || started) && (
         <button

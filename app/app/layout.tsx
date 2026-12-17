@@ -1,6 +1,7 @@
 import { cookies } from "next/headers"
 import { redirect } from "next/navigation"
 
+import { PlaidProvider } from "@/components/app/plaid-provider"
 import { PrefsProvider } from "@/components/app/prefs-context"
 import { TabBar } from "@/components/app/tab-bar"
 import { ThemeRoot } from "@/components/app/theme"
@@ -8,6 +9,7 @@ import { HabitsProvider } from "@/components/dashboard/habits-context"
 import { WorkspaceProvider } from "@/components/dashboard/workspace-context"
 import { DEFAULT_WORKSPACES, type Workspace } from "@/lib/workspaces"
 import { readPrefs } from "@/lib/app/prefs"
+import { canUsePlaid } from "@/lib/plaid/access"
 import { createClient } from "@/lib/supabase/server"
 
 /**
@@ -72,10 +74,12 @@ export default async function AppLayout({
             <span className="app-blob" />
           </div>
           {/* Phone-width column; bottom padding keeps content clear of the tab bar. */}
-          <main className="relative z-[1] mx-auto w-full max-w-[440px] px-6 pt-8 pb-44">
-            {children}
-          </main>
-          <TabBar userId={user.id} />
+          <PlaidProvider available={canUsePlaid(user)}>
+            <main className="relative z-[1] mx-auto w-full max-w-[440px] px-6 pt-8 pb-44">
+              {children}
+            </main>
+            <TabBar userId={user.id} />
+          </PlaidProvider>
         </ThemeRoot>
         </PrefsProvider>
       </HabitsProvider>

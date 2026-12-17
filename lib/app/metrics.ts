@@ -59,13 +59,15 @@ export type Summary = {
   value: string
   /** Second line under the big number. */
   sub: string
-  /** e.g. "↑ 12% vs previous 30 days"; null when there's no baseline. */
+  /** More after `sub`, only on the category page. The Trends cards stay short. */
+  extra?: string | null
+  /** Category page only, e.g. "↑ 12% vs previous 30 days"; null when there's no baseline. */
   change: string | null
   /** One number per chart column, for the sparkline. */
   series: number[]
   /** Nothing logged in this window. */
   empty: boolean
-  /** A second big number shown on the right instead of the sparkline. */
+  /** A second big number, shown on the right of the category page. */
   side?: { value: string; label: string }
 }
 
@@ -93,7 +95,8 @@ export function summarize(
       const income = incomeTotal(now)
       return {
         value: usd.format(spent),
-        sub: income > 0 ? `spent · ${usd.format(income)} in` : "spent",
+        sub: "spent",
+        extra: income > 0 ? `${usd.format(income)} in` : null,
         change: changeLine(pctChange(spent, expense(data.transactions.filter(prev(w)))), w),
         series: perBucket(w, data.transactions, (rows) => expense(rows)),
         empty: now.length === 0,
@@ -124,7 +127,8 @@ export function summarize(
       const miles = sum(data.runs.filter(cur(w)), (r) => r.distance_miles)
       return {
         value: String(n),
-        sub: `workout day${n === 1 ? "" : "s"}${miles > 0 ? ` · ${miles.toFixed(1)} mi run` : ""}`,
+        sub: `workout day${n === 1 ? "" : "s"}`,
+        extra: miles > 0 ? `${miles.toFixed(1)} mi run` : null,
         change: before ? changeLine(n - before, w, n - before === 1 || n - before === -1 ? " day" : " days") : null,
         series: w.buckets.map((b) => days((r) => inRange(r.date, b.start, b.end))),
         empty: n === 0,
@@ -160,7 +164,8 @@ export function summarize(
       const score = scored.length ? Math.round(sum(scored, (s) => s.score) / scored.length) : null
       return {
         value: a ? hoursLabel(a) : "—",
-        sub: `avg per night${score !== null ? ` · score ${score}` : ""}`,
+        sub: "avg per night",
+        extra: score !== null ? `score ${score}` : null,
         change: changeLine(pctChange(a, avg(data.sleep.filter(prev(w)))), w),
         series: perBucket(w, data.sleep, (rows) => (rows.some((s) => s.hours != null) ? avg(rows) : NaN)),
         empty: now.length === 0,
@@ -172,7 +177,8 @@ export function summarize(
       const top = topCount(moods)
       return {
         value: String(now.length),
-        sub: `entr${now.length === 1 ? "y" : "ies"}${top ? ` · mostly ${top}` : ""}`,
+        sub: `entr${now.length === 1 ? "y" : "ies"}`,
+        extra: top ? `mostly ${top}` : null,
         change: changeLine(pctChange(now.length, data.journal.filter(prev(w)).length), w),
         series: perBucket(w, data.journal, (rows) => rows.length),
         empty: now.length === 0,
@@ -183,7 +189,8 @@ export function summarize(
       const before = habitRate(habitsInput, w.prevStart, w.prevEnd)
       return {
         value: habitsInput.habits.length ? `${rate}%` : "—",
-        sub: habitsInput.habits.length ? `of habits done · ${habitsInput.habits.length} habits` : "No habits yet",
+        sub: habitsInput.habits.length ? "of habits done" : "No habits yet",
+        extra: habitsInput.habits.length ? `${habitsInput.habits.length} habits` : null,
         change: before ? changeLine(rate - before, w, " pts") : null,
         series: w.buckets.map((b) => habitRate(habitsInput, b.start, b.end)),
         empty: habitsInput.habits.length === 0,
@@ -195,14 +202,29 @@ export function summarize(
       return {
         value: String(now.length),
         sub: data.supplementsReady
-          ? `dose${now.length === 1 ? "" : "s"} logged · ${names.size} supplement${names.size === 1 ? "" : "s"}`
+          ? `dose${now.length === 1 ? "" : "s"} logged`
           : "Run the supplements SQL to start",
+        extra: data.supplementsReady ? `${names.size} supplement${names.size === 1 ? "" : "s"}` : null,
         change: changeLine(pctChange(now.length, data.supplements.filter(prev(w)).length), w),
         series: perBucket(w, data.supplements, (rows) => rows.length),
         empty: now.length === 0,
       }
     }
   }
+}
+
+/** This calendar month's transactions so far, whatever Time Range is picked. */
+export const monthToDate = (data: TrendData, today: string) =>
+  data.transactions.filter((t) => t.date.slice(0, 7) === today.slice(0, 7) && t.date <= today)
+
+/** What's left of this month's budget, for the Trends card. Null without a budget. */
+export function budgetLeft(data: TrendData, today: string): { value: string; sub: string } | null {
+  const budget = data.prefs.moneyBudget
+  if (!budget) return null
+  const left = Math.round(budget - netSpent(monthToDate(data, today))) || 0 // never -0
+  return left >= 0
+    ? { value: usd.format(left), sub: `left of ${usd.format(budget)}` }
+    : { value: usd.format(-left), sub: `over your ${usd.format(budget)} budget` }
 }
 
 /** Dates with any lift, run, ride or swim that pass the filter. */

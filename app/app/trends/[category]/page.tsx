@@ -6,9 +6,13 @@ import { ChevronLeft } from "lucide-react"
 import { CategoryDetail } from "@/components/app/trends/category-detail"
 import { CategorySettings } from "@/components/app/trends/category-settings"
 import { CATEGORY_META } from "@/components/app/trends/meta"
+import { catchUpSubscriptions } from "@/lib/app/catch-up"
 import { parseRange } from "@/lib/app/dates"
 import { PAGE_TITLE } from "@/lib/app/ui"
+import type { SavedSubscription } from "@/lib/app/subscriptions"
 import { isTrendCategory, loadTrendData } from "@/lib/app/trend-data"
+import { canUsePlaid } from "@/lib/plaid/access"
+import { loadSuggestions } from "@/lib/plaid/suggestions"
 import { createClient } from "@/lib/supabase/server"
 
 export default async function CategoryPage({
@@ -35,7 +39,12 @@ export default async function CategoryPage({
   if (!user) return null
 
   const workspace = (await cookies()).get("mosaic-workspace")?.value ?? "personal"
+  if (category === "money") await catchUpSubscriptions(supabase)
   const data = await loadTrendData(supabase, user.id, workspace, range.id, category)
+  const suggestions =
+    category === "money" && canUsePlaid(user)
+      ? await loadSuggestions(supabase, user.id, workspace, data.prefs, data.subscriptions as SavedSubscription[])
+      : []
   const meta = CATEGORY_META[category]
 
   return (
@@ -64,7 +73,7 @@ export default async function CategoryPage({
         />
         </div>
       </header>
-      <CategoryDetail category={category} data={data} range={range} keep={fromToday ? "from=today" : undefined} />
+      <CategoryDetail category={category} data={data} suggestions={suggestions} range={range} keep={fromToday ? "from=today" : undefined} />
     </div>
   )
 }

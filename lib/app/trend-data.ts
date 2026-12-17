@@ -53,9 +53,9 @@ export type TrendData = {
   /** False until the app_prefs migration has been run. */
   prefsReady: boolean
   /** Cards and bank accounts. Only loaded for the Money page. */
-  accounts: { id: string; name: string; account_type: string; institution: string | null; last_four: string | null; credit_limit: number | null; credit_used: number; payment_due_date: string | null }[]
+  accounts: { id: string; name: string; account_type: string; institution: string | null; last_four: string | null; credit_limit: number | null; credit_used: number; payment_due_date: string | null; /** Only for accounts connected through Plaid. */ current_balance: number | null; /** Synced from a bank, not added by hand. */ connected: boolean }[]
   /** Active subscriptions. Only loaded for the Money page. */
-  subscriptions: { id: string; name: string; amount: number; billing_cycle: string; category: string | null; account_id: string | null; due_date: string | null }[]
+  subscriptions: { id: string; name: string; /** What the bank calls it, once matched. */ bank_name: string | null; amount: number; billing_cycle: string; category: string | null; account_id: string | null; due_date: string | null }[]
 }
 
 /**
@@ -144,7 +144,8 @@ export async function loadTrendData(
       only === "money"
         ? supabase
             .from("accounts")
-            .select("id, name, account_type, institution, last_four, credit_limit, credit_used, payment_due_date")
+            // "*" so this still works before the Plaid migration adds current_balance.
+            .select("*")
             .eq("user_id", userId)
             .eq("workspace", workspace)
             .order("created_at", { ascending: true })
@@ -152,7 +153,8 @@ export async function loadTrendData(
       only === "money"
         ? supabase
             .from("subscriptions")
-            .select("id, name, amount, billing_cycle, category, account_id, due_date")
+            // "*" so this still works before the subscription_sync migration adds bank_name.
+            .select("*")
             .eq("user_id", userId)
             .eq("workspace", workspace)
             .eq("is_active", true)
@@ -211,10 +213,26 @@ export async function loadTrendData(
     prefs: readPrefs(goals.app_prefs),
     prefsReady: settings.data ? "app_prefs" in settings.data : true,
     accounts: rows<TrendData["accounts"][number]>(accounts).map((a) => ({
-      ...a,
+      id: a.id,
+      name: a.name,
+      account_type: a.account_type,
+      institution: a.institution,
+      last_four: a.last_four,
       credit_limit: num(a.credit_limit),
       credit_used: Number(a.credit_used) || 0,
+      payment_due_date: a.payment_due_date,
+      current_balance: num(a.current_balance),
+      connected: Boolean((a as { plaid_item_id?: string | null }).plaid_item_id),
     })),
-    subscriptions: rows<TrendData["subscriptions"][number]>(subscriptions).map((s) => ({ ...s, amount: Number(s.amount) })),
+    subscriptions: rows<TrendData["subscriptions"][number]>(subscriptions).map((s) => ({
+      id: s.id,
+      name: s.name,
+      bank_name: s.bank_name ?? null,
+      amount: Number(s.amount),
+      billing_cycle: s.billing_cycle,
+      category: s.category,
+      account_id: s.account_id,
+      due_date: s.due_date,
+    })),
   }
 }

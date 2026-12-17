@@ -10,6 +10,8 @@ import { dateKey, type Completion, type Habit } from "@/lib/habits"
 type HabitsContextValue = {
   habits: Habit[]
   completions: Completion[]
+  /** False until this workspace's habits have loaded. */
+  loaded: boolean
   /** True when the Supabase tables can't be read (migration not applied). */
   loadError: boolean
   /** Resolves to an error message, or null on success. */
@@ -44,6 +46,8 @@ export function HabitsProvider({
   const [habits, setHabits] = React.useState<Habit[]>([])
   const [completions, setCompletions] = React.useState<Completion[]>([])
   const [loadError, setLoadError] = React.useState(false)
+  const [loadedFor, setLoadedFor] = React.useState<string | null>(null)
+  const loaded = loadedFor === workspace
 
   // Reload from Supabase whenever the active workspace changes.
   React.useEffect(() => {
@@ -59,9 +63,12 @@ export function HabitsProvider({
       supabase
         .from("habit_completions")
         .select("habit_id, date")
-        .eq("workspace", workspace),
+        .eq("workspace", workspace)
+        // Supabase stops at 1,000 rows, so make sure the newest ones are in.
+        .order("date", { ascending: false }),
     ]).then(([habitsRes, compRes]) => {
       if (cancelled) return
+      setLoadedFor(workspace)
       if (habitsRes.error || compRes.error) {
         setLoadError(true)
         setHabits([])
@@ -74,6 +81,7 @@ export function HabitsProvider({
             name: row.name as string,
             icon: row.icon as string,
             days: Array.isArray(row.days) ? (row.days as number[]) : null,
+            createdAt: (row.created_at as string | null) ?? null,
           }))
         )
         setCompletions(
@@ -93,9 +101,10 @@ export function HabitsProvider({
     return {
       habits,
       completions,
+      loaded,
       loadError,
       addHabit: async (name, icon, days) => {
-        const habit: Habit = { id: uuid(), name, icon, days: days ?? null }
+        const habit: Habit = { id: uuid(), name, icon, days: days ?? null, createdAt: new Date().toISOString() }
         const position = habits.length
         setHabits([...habits, habit])
         const { error } = await supabase.from("habits").insert({
@@ -178,7 +187,7 @@ export function HabitsProvider({
         }
       },
     }
-  }, [habits, completions, loadError, supabase, userId, workspace])
+  }, [habits, completions, loaded, loadError, supabase, userId, workspace])
 
   return (
     <HabitsContext.Provider value={value}>{children}</HabitsContext.Provider>
